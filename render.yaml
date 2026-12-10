@@ -21,5 +21,6 @@ services:
 databases:
   - name: saude-keury-db
     plan: basic-256mb
+    diskSizeGB: 1
     region: oregon
     ipAllowList: []
