@@ -1,0 +1,26 @@
+export type Tone = "green" | "orange" | "red" | "gray";
+export type Status = "ok" | "high" | "low" | "conditional" | "watch" | "missing" | "neutral";
+export interface Marker {
+  g: string;
+  n: string;
+  r: string;
+  guidance?: string;
+}
+export interface HistoryEntry {
+  date: string;
+  values: Record<string, string>;
+  status: Record<string, Status>;
+  tone: Record<string, Tone>;
+}
+export interface SaudeData {
+  schema: "saude-local-v1";
+  profile: { name: string; clinicalHistory: string };
+  markers: Marker[];
+  history: HistoryEntry[];
+}
+export const emptyData = (): SaudeData => ({
+  schema: "saude-local-v1",
+  profile: { name: "", clinicalHistory: "" },
+  markers: [],
+  history: [],
+});

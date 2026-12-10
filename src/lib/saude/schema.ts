@@ -1,0 +1,136 @@
+import type { HistoryEntry, Marker, SaudeData, Status, Tone } from "./types";
+
+const STATUSES: Status[] = ["ok", "high", "low", "conditional", "watch", "missing", "neutral"];
+const TONES: Tone[] = ["green", "orange", "red", "gray"];
+
+export type ValidationResult = { ok: true; data: SaudeData } | { ok: false; errors: string[] };
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function isRealDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(s + "T00:00:00Z");
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
+export function validateData(input: unknown): ValidationResult {
+  const errors: string[] = [];
+  if (!isObj(input)) return { ok: false, errors: ["O arquivo não contém um objeto JSON."] };
+  if (input["schema"] !== "saude-local-v1")
+    errors.push("Campo schema deve ser 'saude-local-v1'.");
+  const p = input["profile"];
+  if (!isObj(p) || typeof p["name"] !== "string" || typeof p["clinicalHistory"] !== "string")
+    errors.push("profile deve ter name e clinicalHistory (texto).");
+  const markers: Marker[] = [];
+  const rawMarkers = input["markers"];
+  if (!Array.isArray(rawMarkers)) errors.push("markers deve ser uma lista.");
+  else
+    rawMarkers.forEach((m, i) => {
+      if (!isObj(m) || typeof m["g"] !== "string" || typeof m["n"] !== "string" || typeof m["r"] !== "string") {
+        errors.push(`markers[${i}] precisa de g, n e r em texto.`);
+        return;
+      }
+      const g = m["guidance"];
+      if (g !== undefined && typeof g !== "string") {
+        errors.push(`markers[${i}].guidance deve ser texto.`);
+        return;
+      }
+      const mk: Marker = { g: m["g"], n: m["n"], r: m["r"] };
+      if (typeof g === "string") mk.guidance = g;
+      markers.push(mk);
+    });
+  const history: HistoryEntry[] = [];
+  const rawHist = input["history"];
+  if (!Array.isArray(rawHist)) errors.push("history deve ser uma lista.");
+  else
+    rawHist.forEach((h, i) => {
+      if (!isObj(h)) return void errors.push(`history[${i}] inválido.`);
+      const date = h["date"];
+      if (typeof date !== "string" || !isRealDate(date))
+        return void errors.push(`history[${i}].date deve ser YYYY-MM-DD válida.`);
+      const values: Record<string, string> = {};
+      const v = h["values"];
+      if (!isObj(v)) return void errors.push(`history[${i}].values deve ser um objeto.`);
+      for (const [k, val] of Object.entries(v)) {
+        if (typeof val === "string") values[k] = val;
+        else if (typeof val === "number") values[k] = String(val);
+        else errors.push(`history[${i}].values["${k}"] deve ser texto.`);
+      }
+      const status: Record<string, Status> = {};
+      const s = h["status"] ?? {};
+      if (!isObj(s)) errors.push(`history[${i}].status deve ser um objeto.`);
+      else
+        for (const [k, val] of Object.entries(s)) {
+          if (STATUSES.includes(val as Status)) status[k] = val as Status;
+          else errors.push(`history[${i}].status["${k}"] inválido.`);
+        }
+      const tone: Record<string, Tone> = {};
+      const t = h["tone"] ?? {};
+      if (!isObj(t)) errors.push(`history[${i}].tone deve ser um objeto.`);
+      else
+        for (const [k, val] of Object.entries(t)) {
+          if (TONES.includes(val as Tone)) tone[k] = val as Tone;
+          else errors.push(`history[${i}].tone["${k}"] inválido.`);
+        }
+      history.push({ date, values, status, tone });
+    });
+  if (errors.length) return { ok: false, errors };
+  const prof = p as Record<string, string>;
+  return {
+    ok: true,
+    data: {
+      schema: "saude-local-v1",
+      profile: { name: prof["name"] ?? "", clinicalHistory: prof["clinicalHistory"] ?? "" },
+      markers,
+      history: sortHistory(history),
+    },
+  };
+}
+
+export const sortHistory = (h: HistoryEntry[]) => [...h].sort((a, b) => a.date.localeCompare(b.date));
+
+/** Number of existing values that the incoming data would change. */
+export function countConflicts(base: SaudeData, incoming: SaudeData): number {
+  let n = 0;
+  for (const e of incoming.history) {
+    const cur = base.history.find((x) => x.date === e.date);
+    if (!cur) continue;
+    for (const [k, v] of Object.entries(e.values)) {
+      const old = cur.values[k];
+      if (old !== undefined && old !== v) n++;
+    }
+  }
+  return n;
+}
+
+export function mergeData(base: SaudeData, incoming: SaudeData): SaudeData {
+  const markers = [...base.markers];
+  for (const m of incoming.markers) {
+    const i = markers.findIndex((x) => x.n === m.n);
+    if (i >= 0) markers[i] = { ...markers[i], ...m };
+    else markers.push(m);
+  }
+  const history = base.history.map((e) => ({ ...e }));
+  for (const e of incoming.history) {
+    const i = history.findIndex((x) => x.date === e.date);
+    const cur = i >= 0 ? history[i] : undefined;
+    if (cur) {
+      history[i] = {
+        date: e.date,
+        values: { ...cur.values, ...e.values },
+        status: { ...cur.status, ...e.status },
+        tone: { ...cur.tone, ...e.tone },
+      };
+    } else history.push(e);
+  }
+  return {
+    schema: "saude-local-v1",
+    profile: {
+      name: incoming.profile.name || base.profile.name,
+      clinicalHistory: incoming.profile.clinicalHistory || base.profile.clinicalHistory,
+    },
+    markers,
+    history: sortHistory(history),
+  };
+}

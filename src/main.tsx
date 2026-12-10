@@ -1,0 +1,1 @@
+import React from "react";import {createRoot} from "react-dom/client";import {SaudeApp} from "./components/saude/SaudeApp";import "./styles.css";createRoot(document.getElementById("root")!).render(<SaudeApp/>);
