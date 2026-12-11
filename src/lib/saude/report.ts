@@ -22,7 +22,10 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
   if(!rows.some(r=>r.values.some(v=>v.value!==undefined)))throw Error("Os exames selecionados não têm resultados.");
   const ordered=[...new Set(rows.map(r=>r.group))].flatMap(g=>rows.filter(r=>r.group===g));
   const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;let ctx=canvas.getContext("2d")!;if(!ctx)throw Error("Não foi possível gerar o PDF.");
-  const M=20,GAP=12,TOP=73,BOTTOM=23,HEAD=15,scale=3;
+  const M=20,GAP=12,BOTTOM=23,HEAD=15,scale=3;
+  const profile=data.profile;
+  const demographics=[`Sexo: ${profile.sex||"Não informado"}`,`Idade: ${profile.age?profile.age+" anos":"Não informada"}`,`Altura: ${profile.height?profile.height+" cm":"Não informada"}`,`Peso: ${profile.weight?profile.weight+" kg":"Não informado"}`].join("  |  ");
+  const clinical="Doenças ou comorbidades: "+(profile.clinicalHistory.trim()||"Não informadas");
   const font=(s:number,bold=false)=>{ctx.font=(bold?"600 ":"400 ")+s+"px Arial, sans-serif";};
   function wrap(s:string,w:number):string[]{
     const out:string[]=[];let part="";for(let word of s.trim().split(/\s+/)){
@@ -31,6 +34,8 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
       part+=(part?" ":"")+word;
     }if(part||!out.length)out.push(part);return out;
   }
+  font(9);const profileLines=[...wrap(demographics,545),...wrap(clinical,545)];
+  const TOP=81+profileLines.length*11;
   function prepare(W:number,H:number,cols:number,size:number){
     const pw=(W-2*M-(cols-1)*GAP)/cols;
     const nw=Math.min(225,Math.max(175,pw*0.35));const vw=(pw-nw)/dates.length;
@@ -56,8 +61,10 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
   for(let page=0;page<pages;page++){
     canvas.width=Math.ceil(W*scale);canvas.height=Math.ceil(H*scale);ctx=canvas.getContext("2d")!;ctx.scale(canvas.width/W,canvas.height/H);rect(0,0,W,H,"#fff");
     rect(M,15,4,27,"#19894c");font(16,true);text("Saúde em Dia • Relatório comparativo",M+10,27,"#18432c");font(9);text((data.profile.name.trim()||"Perfil pessoal")+"  |  "+dates.length+" exame(s)  |  "+dateLabel(dates[0])+" a "+dateLabel(dates.at(-1)!),M+10,41,"#53675b");
-    font(8.5,true);let lx=M;for(const [label,c] of [["Normal",color.green],["Alterado / acompanhar",color.orange],["Prioridade",color.red],["Sem classificação",color.gray]]){rect(lx,53,5,5,c);text(label,lx+8,58,c);lx+=ctx.measureText(label).width+18;}
-    font(8);text("— = não informado  •  Resultados conforme classificação cadastrada",M,68,"#59685f");
+    font(9);profileLines.forEach((line,i)=>text(line,M,54+i*11,"#53675b"));
+    const shift=8+profileLines.length*11;
+    font(8.5,true);let lx=M;for(const [label,c] of [["Normal",color.green],["Alterado / acompanhar",color.orange],["Fora da referência",color.red],["Sem classificação",color.gray]]){rect(lx,53+shift,5,5,c);text(label,lx+8,58+shift,c);lx+=ctx.measureText(label).width+18;}
+    font(8);text("— = não informado  •  Resultados conforme classificação cadastrada",M,68+shift,"#59685f");
     for(let col=0;col<cols;col++){
       const panel=panels[page*cols+col];if(!panel)continue;const x=M+col*(pw+GAP);let y=TOP,g="";
       rect(x,y,pw,HEAD,"#e8f2eb");font(8.5,true);text("Marcador",x+4,y+11,"#24563a");dates.forEach((d,i)=>center(dateLabel(d),x+nw+(i+0.5)*vw,y+11,"#24563a"));y+=HEAD;
