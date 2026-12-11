@@ -41,7 +41,7 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
     const nw=Math.min(225,Math.max(175,pw*0.35));const vw=(pw-nw)/dates.length;
     if(nw<110)return null;
     const lh=size*1.18,gh=size+5,capacity=H-TOP-BOTTOM-HEAD;
-    const items=ordered.map(r=>{font(size);const name=wrap(r.name,nw-8);font(size,true);const values=r.values.map(v=>wrap(v.value??"—",vw-5));return {...r,nameLines:name,valueLines:values,height:Math.max(name.length,...values.map(v=>v.length))*lh+3};});
+    const items=ordered.map(r=>{font(size);const name=wrap(r.name,nw-8);font(size,true);const values=r.values.map(v=>wrap(v.value?.match(/^\s*[<>≤≥]?\s*-?\d+(?:[.,]\d+)*/)?.[0].trim() ?? v.value ?? "—",vw-5));return {...r,nameLines:name,valueLines:values,height:Math.max(name.length,...values.map(v=>v.length))*lh+3};});
     type Item=(typeof items)[number];
     function usedHeight(arr:Item[]){let h=0,g="";for(const r of arr){if(r.group!==g){h+=gh;g=r.group;}h+=r.height;}return h;}
     const panels:Item[][]=[];let panel:Item[]=[],used=0,g="";
