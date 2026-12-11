@@ -123,12 +123,13 @@ export function SaudeApp() {
     try {
       const {date,values,references}=parseAutomatic(await extractPdfText(file),data.markers);
       const existing=data.history.find(h=>h.date===date);
-      if(existing && Object.keys(values).some(n=>existing.values[n]!==undefined && existing.values[n]!==values[n])) throw new Error("Há resultados diferentes já salvos nesta data. Nenhum dado foi substituído.");
+      for(const n of Object.keys(values)) if(existing && Object.prototype.hasOwnProperty.call(existing.values,n) && existing.values[n].trim() && existing.values[n].trim()!=="—") {delete values[n];delete references[n];}
+      if(!Object.keys(values).length){setNotice({kind:"ok",text:"Nenhum resultado novo nesta data. Histórico mantido."});return;}
       const markers=data.markers.map(m=>({...m}));
       for(const n of Object.keys(values)) {const m=markers.find(x=>x.n===n);if(m && m.r && m.r!==references[n]) throw new Error("Referência diferente da cadastrada; importação interrompida para preservar comparações.");if(m)m.r=references[n];else markers.push({g:"Outros",n,r:references[n]});}
       const history=data.history.filter(h=>h.date!==date);
       history.push({date,values:{...existing?.values,...values},status:{...existing?.status},tone:{...existing?.tone}});
-      if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`Importação automática: ${Object.keys(values).length} resultados salvos. Confira se todos os exames do laudo foram reconhecidos.`});}
+      if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`${Object.keys(values).length} resultados novos adicionados à data do exame. Resultados anteriores preservados.`});}
     } catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Falha na leitura do PDF."});}
   }
 
