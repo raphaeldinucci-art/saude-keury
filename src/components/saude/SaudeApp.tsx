@@ -173,7 +173,7 @@ export function SaudeApp() {
         ) : tab === "resumo" ? (
           <SummaryTab data={data} />
         ) : tab === "historico" ? (
-          <HistoryTab data={data} onDelete={(d) => persist({ ...data, history: data.history.filter((h) => h.date !== d) })} />
+          <HistoryTab data={data} onDelete={(dates) => { const history = data.history.filter(h => !dates.includes(h.date)); return persist({ ...data, history, markers: data.markers.filter(m => history.some(h => Object.prototype.hasOwnProperty.call(h.values,m.n))) }); }} />
         ) : (
           <CareTab data={data} onExport={exportBackup} onImport={() => jsonRef.current?.click()} onClear={() => setConfirmClear(true)} />
         )}
@@ -545,44 +545,35 @@ function SummaryTab({ data }: { data: SaudeData }) {
   );
 }
 
-function HistoryTab({ data, onDelete }: { data: SaudeData; onDelete: (date: string) => void }) {
+function HistoryTab({ data, onDelete }: { data: SaudeData; onDelete: (dates: string[]) => Promise<boolean> }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [del, setDel] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const valid = selected.filter(d=>data.history.some(h=>h.date===d));
   return (
     <div className="space-y-2">
-      {[...data.history].reverse().map((h) => (
+      {data.history.length>0 && <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground">{valid.length} selecionado(s)</span>
+        <Button variant="outline" size="sm" disabled={!valid.length||busy} className="text-destructive" onClick={()=>setConfirm(true)}><Trash2 className="size-4"/> Excluir selecionados</Button>
+      </div>}
+      {[...data.history].reverse().map(h=>(
         <div key={h.date} className="rounded-2xl border">
-          <button className="flex w-full items-center justify-between p-4 text-left" aria-expanded={open === h.date} onClick={() => setOpen(open === h.date ? null : h.date)}>
-            <span>
-              <span className="block font-medium">{formatDate(h.date)}</span>
-              <span className="text-xs text-muted-foreground">{Object.keys(h.values).length} valores</span>
-            </span>
-            <ChevronDown className={`size-4 text-muted-foreground ${open === h.date ? "rotate-180" : ""}`} />
-          </button>
-          {open === h.date && (
-            <div className="border-t p-4">
-              <ul className="space-y-1 text-sm">
-                {Object.entries(h.values).map(([k, v]) => {
-                  const c = classify(data.markers.find((m) => m.n === k), k, h);
-                  return <li key={k} className="flex justify-between gap-2"><span className="truncate">{k}</span><span className={`font-medium ${toneText[c.tone]}`}>{v}</span></li>;
-                })}
-              </ul>
-              <Button variant="ghost" size="sm" className="mt-3 text-destructive" onClick={() => setDel(h.date)}><Trash2 className="size-4" /> Excluir esta data</Button>
-            </div>
-          )}
+          <div className="flex items-center gap-2 pl-4">
+            <input type="checkbox" aria-label={"Selecionar exame de "+formatDate(h.date)} className="size-5 shrink-0 accent-primary" checked={valid.includes(h.date)} disabled={busy} onChange={e=>setSelected(s=>e.target.checked?[...s,h.date]:s.filter(d=>d!==h.date))}/>
+            <button className="flex flex-1 items-center justify-between p-4 text-left" aria-expanded={open===h.date} onClick={()=>setOpen(open===h.date?null:h.date)}>
+              <span><span className="block font-medium">{formatDate(h.date)}</span><span className="text-xs text-muted-foreground">{Object.keys(h.values).length} valores</span></span>
+              <ChevronDown className="size-4 text-muted-foreground"/>
+            </button>
+          </div>
+          {open===h.date && <div className="border-t p-4"><ul className="space-y-1 text-sm">{Object.entries(h.values).map(([k,v])=>{const result=classify(data.markers.find(m=>m.n===k),k,h);return <li key={k} className="flex justify-between gap-2"><span>{k}</span><span className={toneText[result.tone]}>{v}</span></li>;})}</ul></div>}
         </div>
       ))}
-      {data.history.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum exame salvo.</p>}
-      <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}>
+      {!data.history.length && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum exame salvo.</p>}
+      <AlertDialog open={confirm} onOpenChange={o=>{if(!busy)setConfirm(o);}}>
         <AlertDialogContent className="max-w-[92vw] rounded-2xl sm:max-w-md">
-          <AlertDialogHeader>
-            <AlertDialogTitle>Excluir exame de {del ? formatDate(del) : ""}?</AlertDialogTitle>
-            <AlertDialogDescription>Os valores desta data serão removidos do servidor.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter className="gap-2">
-            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => del && onDelete(del)}>Excluir</AlertDialogAction>
-          </AlertDialogFooter>
+          <AlertDialogHeader><AlertDialogTitle>Excluir {valid.length} exame(s)?</AlertDialogTitle><AlertDialogDescription>Somente os resultados das datas selecionadas serão removidos do seu perfil: {valid.map(formatDate).join(", ")}.</AlertDialogDescription></AlertDialogHeader>
+          <AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancelar</AlertDialogCancel><AlertDialogAction disabled={busy||!valid.length} className="bg-destructive text-destructive-foreground" onClick={async e=>{e.preventDefault();setBusy(true);try{if(await onDelete(valid)){setSelected([]);setConfirm(false);}}finally{setBusy(false);}}}>Excluir</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </div>
