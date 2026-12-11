@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { classify, type Classification } from "@/lib/saude/classify";
 import { countConflicts, mergeData, sortHistory, validateData } from "@/lib/saude/schema";
 import { loadData, saveData } from "@/lib/saude/storage";
+import { createExamReport, shareExamReport } from "@/lib/saude/report";
 import { emptyData, type Marker, type SaudeData, type Tone } from "@/lib/saude/types";
 import { ReviewSheet, type ReviewSource } from "./ReviewSheet";
 import { GroupIcon, Logo, formatDate, toneBg, toneText } from "./ui";
@@ -291,6 +292,26 @@ function ExamsTab({ data }: { data: SaudeData }) {
   // null means all dates, including exams added in the future.
   const [selection, setSelection] = useState<string[] | null>(null);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
+  const [reportOpen,setReportOpen]=useState(false);
+  const [reportDates,setReportDates]=useState<string[]>([]);
+  const [reportError,setReportError]=useState("");
+  const [reportBusy,setReportBusy]=useState(false);
+  const recentDates=dates.slice(-6);
+  function openReport(){
+    setReportDates(recentDates);
+    setReportError("");
+    setReportOpen(true);
+  }
+  async function exportReport(){
+    if(reportBusy)return;
+    setReportBusy(true);
+    setReportError("");
+    try{
+      const file=createExamReport(data,reportDates.filter(d=>recentDates.includes(d)));
+      await shareExamReport(file);
+    }catch(e){setReportError(e instanceof Error?e.message:"Não foi possível exportar o PDF.");}
+    finally{setReportBusy(false);}
+  }
   const [filter, setFilter] = useState<Filter>("todos");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
@@ -360,6 +381,32 @@ function ExamsTab({ data }: { data: SaudeData }) {
             })}
           </div>
           <Button className="mt-4 w-full rounded-xl" onClick={() => setDatePickerOpen(false)}>Comparar {selectedDates.length} {selectedDates.length === 1 ? "exame" : "exames"}</Button>
+        </SheetContent>
+      </Sheet>
+      <Button variant="outline" size="sm" className="h-9 w-full rounded-xl border-primary/30 text-primary" disabled={!dates.length} onClick={openReport}>
+        <Download className="size-4" /> Exportar resumo em PDF
+      </Button>
+      <Sheet open={reportOpen} onOpenChange={setReportOpen}>
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+          <SheetHeader className="text-left">
+            <SheetTitle>Exportar resumo dos exames</SheetTitle>
+            <SheetDescription>Selecione até os seis exames mais recentes. O PDF inclui todos os resultados das datas escolhidas, independentemente dos filtros da tela.</SheetDescription>
+          </SheetHeader>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={()=>setReportDates(recentDates)}>Todos disponíveis ({recentDates.length})</Button>
+            {recentDates.length>2 && <Button size="sm" variant="outline" onClick={()=>setReportDates(recentDates.slice(-2))}>2 mais recentes</Button>}
+          </div>
+          <div className="mt-3 space-y-1">
+            {[...recentDates].reverse().map(d=><label key={d} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm">
+              <span>{formatDate(d)}</span>
+              <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} onChange={()=>setReportDates(prev=>prev.includes(d)?prev.filter(x=>x!==d):[...prev,d])} />
+            </label>)}
+          </div>
+          <p className="mt-3 text-xs text-muted-foreground">O relatório é gerado no aparelho. Compartilhe somente com pessoas autorizadas.</p>
+          {reportError && <p role="alert" className="mt-2 text-sm text-tone-red">{reportError}</p>}
+          <Button className="mt-3 w-full rounded-xl" disabled={reportBusy||!reportDates.length} onClick={()=>void exportReport()}>
+            <FileText className="size-4" /> {reportBusy?"Gerando PDF…":"Gerar PDF ("+reportDates.length+" exame"+(reportDates.length===1?"":"s")+")"}
+          </Button>
         </SheetContent>
       </Sheet>
       <div className="relative">
