@@ -495,7 +495,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   {isOpen && (
                     <div className="space-y-2 px-3 pb-3 text-sm">
                       <p><span className="text-muted-foreground">Referência: </span>{r.marker?.r || "Não informada"}</p>
-                      <p><span className="text-muted-foreground">Orientação: </span>{r.marker?.guidance || "Sem orientação cadastrada. Converse com seu médico."}</p>
+                      <p><span className="text-muted-foreground">Orientação: </span>{examGuidance(r.name, r.cur, r.marker?.guidance)}</p>
                     </div>
                   )}
                 </li>
@@ -580,9 +580,21 @@ function HistoryTab({ data, onDelete }: { data: SaudeData; onDelete: (dates: str
   );
 }
 
+function examGuidance(name: string, result: Classification, custom?: string): string {
+  if(custom?.trim()) return custom;
+  if(result.tone==="green") return "Resultado dentro da referência informada. Mantenha o acompanhamento habitual conforme orientação médica.";
+  if(result.tone==="gray") return "Confirme a referência aplicável no laudo com seu médico antes de interpretar este resultado.";
+  const n=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  if(/creatinina|egfr|ureia/.test(n)) return "Converse com seu médico sobre a função renal e a evolução dos resultados. Não altere medicamentos ou ingestão de líquidos por conta própria.";
+  if(/potassio|sodio|calcio|magnesio|fosforo/.test(n)) return "Solicite avaliação médica do desequilíbrio e da necessidade de repetir o exame. Não use suplementos nem altere a dieta ou medicamentos sem orientação. Se houver palpitações, desmaio ou fraqueza intensa, procure atendimento urgente.";
+  if(/hemoglobina|hemacias|hematocrito|vcm|hcm|chcm|rdw/.test(n)) return "Avalie o hemograma em conjunto com seu médico para investigar a causa da alteração. Não inicie ferro ou vitaminas por conta própria.";
+  if(/leucocitos|neutrofilos|linfocitos|plaquetas/.test(n)) return "Converse com seu médico sobre a contagem de células sanguíneas e a necessidade de investigação ou repetição do exame.";
+  return "Resultado fora da referência do laboratório. Leve o laudo ao médico para avaliar a causa, a evolução e a necessidade de acompanhamento.";
+}
+
 function CareTab({ data, onExport, onImport, onClear }: { data: SaudeData; onExport: () => void; onImport: () => void; onClear: () => void }) {
   const rows = useRows(data, "", data.history.at(-1)?.date ?? "");
-  const care = rows.filter((r) => r.marker?.guidance && r.cur.tone !== "green");
+  const care = rows.filter((r) => r.cur.value !== undefined && r.cur.tone !== "green");
   return (
     <div className="space-y-4">
       <section>
@@ -594,7 +606,7 @@ function CareTab({ data, onExport, onImport, onClear }: { data: SaudeData; onExp
             {care.map((r) => (
               <li key={r.name} className="rounded-2xl border p-3 text-sm">
                 <p className="flex justify-between gap-2 font-medium"><span>{r.name}</span><span className={toneText[r.cur.tone]}>{r.cur.label}</span></p>
-                <p className="mt-1 text-muted-foreground">{r.marker?.guidance}</p>
+                <p className="mt-1 text-muted-foreground">{examGuidance(r.name, r.cur, r.marker?.guidance)}</p>
               </li>
             ))}
           </ul>
