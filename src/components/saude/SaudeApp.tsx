@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Camera, ChevronDown, ClipboardList, Download, FileText, FileUp, HeartHandshake, History, Keyboard,
+  Camera, ChevronDown, ClipboardList, Download, FileText, HeartHandshake, History,
   LayoutGrid, Plus, Search, Share, ShieldCheck, Trash2, Upload,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -184,8 +184,6 @@ export function SaudeApp() {
             {([
               ["PDF do laudo", FileText, () => pdfRef.current?.click()],
               ["Foto do laudo", Camera, () => photoRef.current?.click()],
-              ["Digitar ou colar", Keyboard, () => setReview({ kind: "manual" })],
-              ["Backup JSON", FileUp, () => jsonRef.current?.click()],
             ] as const).map(([label, Icon, act]) => (
               <button key={label} onClick={() => { act(); setAddOpen(false); }}
                 className="flex flex-col items-start gap-2 rounded-2xl border p-3 text-left text-sm font-medium active:bg-muted">
