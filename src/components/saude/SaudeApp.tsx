@@ -15,6 +15,8 @@ import { countConflicts, mergeData, sortHistory, validateData } from "@/lib/saud
 import { loadData, saveData } from "@/lib/saude/storage";
 import { createExamReport, shareExamReport } from "@/lib/saude/report";
 import { emptyData, type Marker, type SaudeData, type Tone } from "@/lib/saude/types";
+import { parseAutomatic } from "@/lib/saude/parse";
+import { extractPdfText } from "./extract";
 import { ReviewSheet, type ReviewSource } from "./ReviewSheet";
 import { GroupIcon, Logo, formatDate, toneBg, toneText } from "./ui";
 
@@ -115,6 +117,21 @@ export function SaudeApp() {
     setNotice({ kind: "ok", text: `Exame de ${formatDate(date)} salvo.` });
   }
 
+  async function importPdf(file: File) {
+    if (!data || saving.current) return;
+    setNotice({kind:"ok",text:"Lendo PDF automaticamente…"});
+    try {
+      const {date,values,references}=parseAutomatic(await extractPdfText(file),data.markers);
+      const existing=data.history.find(h=>h.date===date);
+      if(existing && Object.keys(values).some(n=>existing.values[n]!==undefined && existing.values[n]!==values[n])) throw new Error("Há resultados diferentes já salvos nesta data. Nenhum dado foi substituído.");
+      const markers=data.markers.map(m=>({...m}));
+      for(const n of Object.keys(values)) {const m=markers.find(x=>x.n===n);if(m && m.r && m.r!==references[n]) throw new Error("Referência diferente da cadastrada; importação interrompida para preservar comparações.");if(m)m.r=references[n];else markers.push({g:"Outros",n,r:references[n]});}
+      const history=data.history.filter(h=>h.date!==date);
+      history.push({date,values:{...existing?.values,...values},status:{...existing?.status},tone:{...existing?.tone}});
+      if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`Importação automática: ${Object.keys(values).length} resultados salvos. Confira se todos os exames do laudo foram reconhecidos.`});}
+    } catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Falha na leitura do PDF."});}
+  }
+
   if (!data) return <div className="min-h-dvh bg-background p-6 text-center"><p>{loadError ? "Não foi possível acessar o histórico. Nenhum dado foi alterado." : "Carregando histórico protegido…"}</p>{loadError && <Button onClick={()=>location.reload()} className="mt-4">Tentar novamente</Button>}</div>;
   const empty = data.history.length === 0 && data.markers.length === 0;
 
@@ -123,7 +140,7 @@ export function SaudeApp() {
       <input ref={jsonRef} type="file" accept=".json,application/json,text/plain" className="hidden" data-testid="json-input"
         onChange={(e) => { void onJsonFile(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden" data-testid="pdf-input"
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) setReview({ kind: "pdf", file: f }); e.target.value = ""; }} />
+        onChange={(e) => { const f = e.target.files?.[0]; if (f) void importPdf(f); e.target.value = ""; }} />
       <input ref={photoRef} type="file" accept="image/*" className="hidden" data-testid="photo-input"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) setReview({ kind: "photo", file: f }); e.target.value = ""; }} />
 
@@ -179,7 +196,7 @@ export function SaudeApp() {
         <SheetContent side="bottom" className="rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
             <SheetTitle>Adicionar exame</SheetTitle>
-            <SheetDescription>Leitura no aparelho; resultados revisados salvos no servidor protegido.</SheetDescription>
+            <SheetDescription>PDF importado automaticamente; resultados salvos no servidor protegido.</SheetDescription>
           </SheetHeader>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {([
