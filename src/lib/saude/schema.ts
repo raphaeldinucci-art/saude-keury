@@ -81,7 +81,7 @@ export function validateData(input: unknown): ValidationResult {
     ok: true,
     data: {
       schema: "saude-local-v1",
-      profile: { name: prof["name"] ?? "", clinicalHistory: prof["clinicalHistory"] ?? "" },
+      profile: { name: prof["name"] ?? "", clinicalHistory: prof["clinicalHistory"] ?? "", ...Object.fromEntries(["sex","height","weight","age"].filter(k=>typeof prof[k]==="string").map(k=>[k,prof[k]])) },
       markers,
       history: sortHistory(history),
     },
@@ -127,6 +127,7 @@ export function mergeData(base: SaudeData, incoming: SaudeData): SaudeData {
   return {
     schema: "saude-local-v1",
     profile: {
+      ...base.profile, ...incoming.profile,
       name: incoming.profile.name || base.profile.name,
       clinicalHistory: incoming.profile.clinicalHistory || base.profile.clinicalHistory,
     },
