@@ -17,10 +17,21 @@ const sig=x=>createHmac("sha256",SESSION_SECRET).update(x).digest("hex");
 const COOKIE="__Host-saude";
 const token=()=>{const p=String(Date.now()+90*86400000)+"."+randomBytes(24).toString("hex");return p+"."+sig(p);};
 function authorized(req){const c=(req.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(COOKIE+"="))?.slice(COOKIE.length+1)||"";const parts=c.split(".");return parts.length===3&&Number(parts[0])>Date.now()&&eq(sig(parts.slice(0,2).join(".")),parts[2]);}
-app.use((req,res,next)=>{res.set({"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Permissions-Policy":"camera=(self), microphone=(), geolocation=()"});next();});
+app.use((req,res,next)=>{res.set({"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"same-origin","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Permissions-Policy":"camera=(self), microphone=(), geolocation=()"});next();});
 app.get("/healthz",async(req,res)=>{try{await pool.query("SELECT 1");res.send("ok");}catch{res.status(503).send("unavailable");}});
 app.use(express.json({limit:"2mb"}));app.use(express.urlencoded({extended:false,limit:"4kb"}));
-app.use((req,res,next)=>{if(["POST","PUT","DELETE","PATCH"].includes(req.method)){const origin=req.get("origin");const expected=RENDER_EXTERNAL_URL?new URL(RENDER_EXTERNAL_URL).origin:"https://"+req.get("host");if(origin!==expected)return res.status(403).send("Origem não autorizada.");}next();});
+const allowedOrigin="https://saude-keury-wvgv.onrender.com";
+app.use((req,res,next)=>{
+  if(!["POST","PUT","DELETE","PATCH"].includes(req.method))return next();
+  const origin=req.get("origin");
+  const site=req.get("sec-fetch-site");
+  if(site==="cross-site" || (origin && origin!=="null" && origin!==allowedOrigin))return res.status(403).send("Origem não autorizada.");
+  // The access endpoint separately verifies the private 256-bit link key.
+  if(req.method==="POST" && req.path==="/api/access-link" && req.is("application/json"))return next();
+  // Safari may omit Origin or send null. Only accept same-origin fetches in that case.
+  if(origin===allowedOrigin || ((!origin||origin==="null") && site==="same-origin"))return next();
+  return res.status(403).send("Origem não autorizada.");
+});
 const loginLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:true,legacyHeaders:false,message:"Muitas tentativas. Tente novamente mais tarde."});
 // Only a SHA-256 digest of the high-entropy private access link is stored.
 const ACCESS_DIGEST=Buffer.from("a580662b47d5b06a3e8dfbd7e6930662eaa12e31b0771c7d2dd9d6bcc5f84657","hex");
