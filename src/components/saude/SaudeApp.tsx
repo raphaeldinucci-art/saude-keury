@@ -485,7 +485,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </button>
                   <div className="flex flex-wrap items-stretch gap-1.5 px-2.5 pb-1.5">
                     {r.results.map((result) => (
-                      <div key={result.date} className={`w-[calc(20%_-_1.2px)] min-w-[3.75rem] max-w-[5.5rem] rounded-md border px-1 py-0.5 ${result.date === latestDate ? "border-primary/30 bg-tone-green-soft/40" : "bg-background"}`}>
+                      <div key={result.date} className={`w-[calc(20%_-_1.2px)] min-w-[3.75rem] max-w-[5.5rem] rounded-md border px-1 py-0.5 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "bg-background"}`}>
                         <p className="text-[10px] leading-tight tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
                         <p className={`break-words text-sm leading-tight font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value ?? "—"}</p>
                         {isOpen && <p className={`break-words text-[10px] ${toneText[result.tone]}`}>{result.label}</p>}
