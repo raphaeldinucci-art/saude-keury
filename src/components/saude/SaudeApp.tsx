@@ -327,7 +327,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
   const groups = [...new Set(shown.map((r) => r.group))];
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <button type="button" onClick={() => setDatePickerOpen(true)} disabled={!dates.length}
         aria-label="Selecionar datas para comparação" className="w-full rounded-xl border px-3 py-2.5 text-left disabled:opacity-60">
         <span className="flex items-center justify-between gap-2">
@@ -378,25 +378,25 @@ function ExamsTab({ data }: { data: SaudeData }) {
       {shown.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum marcador encontrado.</p>}
       {groups.map((g) => (
         <section key={g}>
-          <h2 className="mb-1 mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</h2>
-          <ul className="divide-y rounded-2xl border">
+          <h2 className="mb-1 mt-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</h2>
+          <ul className="divide-y rounded-xl border">
             {shown.filter((r) => r.group === g).map((r) => {
               const isOpen = open === r.name;
               return (
                 <li key={r.name}>
-                  <button className="flex w-full items-center gap-3 p-3 text-left" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : r.name)}>
-                    <GroupIcon group={r.group} name={r.name} />
+                  <button className="flex min-h-10 w-full items-center gap-2 px-2.5 py-1.5 text-left" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : r.name)}>
+                    <span className="shrink-0 [&>span]:size-7 [&>span]:rounded-lg [&_svg]:size-4"><GroupIcon group={r.group} name={r.name} /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-medium">{r.name}</span>
-                      <span className={`block text-xs ${toneText[r.cur.tone]}`}>{r.cur.label}</span>
+                      <span className="block text-sm font-medium leading-tight">{r.name}</span>
+                      <span className={`block text-[11px] leading-tight ${toneText[r.cur.tone]}`}>{r.cur.label}</span>
                     </span>
                     <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
                   </button>
-                  <div className={`grid gap-1.5 px-3 pb-3 ${selectedDates.length >= 3 ? "grid-cols-3" : selectedDates.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+                  <div className={`grid gap-1.5 px-2.5 pb-1.5 ${selectedDates.length >= 3 ? "grid-cols-3" : selectedDates.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
                     {r.results.map((result) => (
-                      <div key={result.date} className={`min-w-0 rounded-lg border px-2 py-1.5 ${result.date === latestDate ? "border-primary/30 bg-tone-green-soft/40" : "bg-background"}`}>
-                        <p className="text-[10px] tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
-                        <p className={`break-words text-sm font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value ?? "—"}</p>
+                      <div key={result.date} className={`min-w-0 rounded-md border px-2 py-0.5 ${result.date === latestDate ? "border-primary/30 bg-tone-green-soft/40" : "bg-background"}`}>
+                        <p className="text-[10px] leading-tight tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
+                        <p className={`break-words text-sm leading-tight font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value ?? "—"}</p>
                         {isOpen && <p className={`break-words text-[10px] ${toneText[result.tone]}`}>{result.label}</p>}
                       </div>
                     ))}
