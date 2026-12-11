@@ -392,9 +392,9 @@ function ExamsTab({ data }: { data: SaudeData }) {
                     </span>
                     <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
                   </button>
-                  <div className={`grid gap-1.5 px-2.5 pb-1.5 ${selectedDates.length >= 3 ? "grid-cols-3" : selectedDates.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+                  <div className="flex flex-wrap items-stretch gap-1.5 px-2.5 pb-1.5">
                     {r.results.map((result) => (
-                      <div key={result.date} className={`min-w-0 rounded-md border px-2 py-0.5 ${result.date === latestDate ? "border-primary/30 bg-tone-green-soft/40" : "bg-background"}`}>
+                      <div key={result.date} className={`w-[calc((100%_-_0.75rem)/3)] min-w-0 max-w-[6.75rem] rounded-md border px-1.5 py-0.5 ${result.date === latestDate ? "border-primary/30 bg-tone-green-soft/40" : "bg-background"}`}>
                         <p className="text-[10px] leading-tight tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
                         <p className={`break-words text-sm leading-tight font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value ?? "—"}</p>
                         {isOpen && <p className={`break-words text-[10px] ${toneText[result.tone]}`}>{result.label}</p>}
