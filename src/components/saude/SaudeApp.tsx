@@ -408,8 +408,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
           <span className="flex items-center gap-1 text-xs font-medium text-primary">{selectedDates.length} {selectedDates.length === 1 ? "exame" : "exames"} <ChevronDown className="size-4" /></span>
         </span>
         <span className="mt-2 flex flex-wrap gap-1.5">
-          {selectedDates.slice(0, 4).map((d) => <span key={d} className="rounded-lg bg-muted px-2 py-1 text-xs font-medium tabular-nums">{formatDate(d)}</span>)}
-          {selectedDates.length > 4 && <span className="rounded-lg bg-muted px-2 py-1 text-xs font-medium">+{selectedDates.length - 4} datas</span>}
+          {selectedDates.map((d) => <span key={d} className="rounded-lg bg-muted px-2 py-1 text-xs font-medium tabular-nums">{formatDate(d)}</span>)}
           {!selectedDates.length && <span className="text-sm text-muted-foreground">Nenhum exame disponível</span>}
         </span>
       </button>
