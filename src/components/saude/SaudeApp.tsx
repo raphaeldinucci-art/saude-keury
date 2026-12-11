@@ -297,20 +297,37 @@ function ExamsTab({ data }: { data: SaudeData }) {
   const [reportError,setReportError]=useState("");
   const [reportBusy,setReportBusy]=useState(false);
   const recentDates=dates.slice(-6);
+  const [reportFiles,setReportFiles]=useState<File[]>([]);
+  const [reportPreview,setReportPreview]=useState<{file:File;url:string}[]>([]);
+  useEffect(()=>{
+    const preview=reportFiles.map(file=>({file,url:URL.createObjectURL(file)}));
+    setReportPreview(preview);
+    return ()=>preview.forEach(p=>URL.revokeObjectURL(p.url));
+  },[reportFiles]);
   function openReport(){
     setReportDates(recentDates);
+    setReportFiles([]);
     setReportError("");
     setReportOpen(true);
   }
-  async function exportReport(){
+  function changeReportDates(dates:string[]){
+    setReportDates(dates);
+    setReportFiles([]);
+    setReportError("");
+  }
+  function exportReport(){
     if(reportBusy)return;
     setReportBusy(true);
     setReportError("");
     try{
-      const file=createExamReport(data,reportDates.filter(d=>recentDates.includes(d)));
-      await shareExamReport(file);
-    }catch(e){setReportError(e instanceof Error?e.message:"Não foi possível exportar o PDF.");}
+      setReportFiles(createExamReport(data,reportDates.filter(d=>recentDates.includes(d))));
+    }catch(e){setReportError(e instanceof Error?e.message:"Não foi possível exportar a imagem.");}
     finally{setReportBusy(false);}
+  }
+  async function shareReport(files:File[]){
+    setReportError("");
+    try{await shareExamReport(files);}
+    catch(e){setReportError(e instanceof Error?e.message:"Não foi possível compartilhar a imagem.");}
   }
   const [filter, setFilter] = useState<Filter>("todos");
   const [q, setQ] = useState("");
@@ -384,29 +401,39 @@ function ExamsTab({ data }: { data: SaudeData }) {
         </SheetContent>
       </Sheet>
       <Button variant="outline" size="sm" className="h-9 w-full rounded-xl border-primary/30 text-primary" disabled={!dates.length} onClick={openReport}>
-        <Download className="size-4" /> Exportar resumo em PDF
+        <Download className="size-4" /> Exportar imagem
       </Button>
-      <Sheet open={reportOpen} onOpenChange={setReportOpen}>
+      <Sheet open={reportOpen} onOpenChange={o=>{setReportOpen(o);if(!o){setReportFiles([]);setReportError("");}}}>
         <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
-            <SheetTitle>Exportar resumo dos exames</SheetTitle>
-            <SheetDescription>Selecione até os seis exames mais recentes. O PDF inclui todos os resultados das datas escolhidas, independentemente dos filtros da tela.</SheetDescription>
+            <SheetTitle>Exportar comparação em imagem</SheetTitle>
+            <SheetDescription>Selecione até os seis exames mais recentes. A imagem mostra todos os marcadores com os mesmos balões e cores da tela, independentemente dos filtros.</SheetDescription>
           </SheetHeader>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={()=>setReportDates(recentDates)}>Todos disponíveis ({recentDates.length})</Button>
-            {recentDates.length>2 && <Button size="sm" variant="outline" onClick={()=>setReportDates(recentDates.slice(-2))}>2 mais recentes</Button>}
+            <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates)}>Todos disponíveis ({recentDates.length})</Button>
+            {recentDates.length>2 && <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates.slice(-2))}>2 mais recentes</Button>}
           </div>
           <div className="mt-3 space-y-1">
             {[...recentDates].reverse().map(d=><label key={d} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm">
               <span>{formatDate(d)}</span>
-              <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} onChange={()=>setReportDates(prev=>prev.includes(d)?prev.filter(x=>x!==d):[...prev,d])} />
+              <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} onChange={()=>changeReportDates(reportDates.includes(d)?reportDates.filter(x=>x!==d):[...reportDates,d])} />
             </label>)}
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">O relatório é gerado no aparelho. Compartilhe somente com pessoas autorizadas.</p>
-          {reportError && <p role="alert" className="mt-2 text-sm text-tone-red">{reportError}</p>}
-          <Button className="mt-3 w-full rounded-xl" disabled={reportBusy||!reportDates.length} onClick={()=>void exportReport()}>
-            <FileText className="size-4" /> {reportBusy?"Gerando PDF…":"Gerar PDF ("+reportDates.length+" exame"+(reportDates.length===1?"":"s")+")"}
+          <p className="mt-3 text-xs text-muted-foreground">Imagem PNG gerada no aparelho. Relatórios muito longos podem ser divididos para manter a qualidade.</p>
+          <Button className="mt-3 w-full rounded-xl" disabled={reportBusy||!reportDates.length} onClick={exportReport}>
+            <FileText className="size-4" /> {reportBusy?"Gerando imagem…":"Gerar imagem ("+reportDates.length+" exame"+(reportDates.length===1?"":"s")+")"}
           </Button>
+          {reportPreview.length>0&&<div className="mt-3 space-y-2">
+            <Button className="w-full rounded-xl" onClick={()=>void shareReport(reportFiles)}><Share className="size-4"/> Compartilhar / salvar imagem{reportFiles.length>1?"s":""}</Button>
+            {reportPreview.map((p,i)=><div key={p.url} className="rounded-xl border p-2">
+              <div className="max-h-72 overflow-auto rounded-lg bg-white"><img src={p.url} alt={"Comparação de exames, imagem "+(i+1)} className="w-full h-auto"/></div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <a href={p.url} download={p.file.name} className="text-xs font-medium text-primary">Baixar PNG{reportPreview.length>1?" "+(i+1):""}</a>
+                <Button variant="outline" size="sm" onClick={()=>void shareReport([p.file])}><Share className="size-3"/> Compartilhar</Button>
+              </div>
+            </div>)}
+          </div>}
+          {reportError && <p role="alert" className="mt-2 text-sm text-tone-red">{reportError}</p>}
         </SheetContent>
       </Sheet>
       <div className="relative">
