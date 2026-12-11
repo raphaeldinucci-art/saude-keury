@@ -1,7 +1,7 @@
 import express from "express";
 import rateLimit from "express-rate-limit";
 import pg from "pg";
-import {createHmac, timingSafeEqual, randomBytes, createHash} from "node:crypto";
+import {createHmac, timingSafeEqual, randomBytes, createHash, scryptSync} from "node:crypto";
 import {resolve} from "node:path";
 const app=express();
 app.disable("x-powered-by");
@@ -14,7 +14,7 @@ await pool.query("CREATE TABLE IF NOT EXISTS health_history_revisions (revision 
 const hash=x=>createHash("sha256").update(x).digest();
 const eq=(a,b)=>timingSafeEqual(hash(a),hash(b));
 const sig=x=>createHmac("sha256",SESSION_SECRET).update(x).digest("hex");
-const COOKIE="__Host-saude";
+const COOKIE="__Host-saude-login";
 const token=()=>{const p=String(Date.now()+90*86400000)+"."+randomBytes(24).toString("hex");return p+"."+sig(p);};
 function authorized(req){const c=(req.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(COOKIE+"="))?.slice(COOKIE.length+1)||"";const parts=c.split(".");return parts.length===3&&Number(parts[0])>Date.now()&&eq(sig(parts.slice(0,2).join(".")),parts[2]);}
 app.use((req,res,next)=>{res.set({"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"same-origin","Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow","Permissions-Policy":"camera=(self), microphone=(), geolocation=()"});next();});
@@ -26,18 +26,16 @@ app.use((req,res,next)=>{
   const origin=req.get("origin");
   const site=req.get("sec-fetch-site");
   if(site==="cross-site" || (origin && origin!=="null" && origin!==allowedOrigin))return res.status(403).send("Origem não autorizada.");
-  // The access endpoint separately verifies the private 256-bit link key.
-  if(req.method==="POST" && req.path==="/api/access-link" && req.is("application/json"))return next();
   // Safari may omit Origin or send null. Only accept same-origin fetches in that case.
   if(origin===allowedOrigin || ((!origin||origin==="null") && site==="same-origin"))return next();
   return res.status(403).send("Origem não autorizada.");
 });
 const loginLimiter=rateLimit({windowMs:15*60*1000,limit:8,standardHeaders:true,legacyHeaders:false,message:"Muitas tentativas. Tente novamente mais tarde."});
-// Only a SHA-256 digest of the high-entropy private access link is stored.
-const ACCESS_DIGEST=Buffer.from("a580662b47d5b06a3e8dfbd7e6930662eaa12e31b0771c7d2dd9d6bcc5f84657","hex");
-const loginPage=()=>`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><title>Saúde em Dia</title><style>body{margin:0;background:#fff;color:#173327;font:16px system-ui}main{max-width:380px;margin:14vh auto;padding:24px}img{width:48px}h1{font-size:26px;margin:16px 0 4px}p{color:#607169}</style><main><img src="/icon.svg" alt=""><h1>Saúde em Dia</h1><p id="message">Abra seu link pessoal de acesso para entrar sem senha.</p></main><script>(async()=>{const key=new URLSearchParams(location.hash.slice(1)).get("acesso");if(!key)return;history.replaceState(null,"",location.pathname);const message=document.getElementById("message");message.textContent="Abrindo acesso protegido…";try{const r=await fetch("/api/access-link",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({key})});if(!r.ok)throw Error();location.replace("/");}catch{message.textContent="Não foi possível entrar. Abra novamente seu link pessoal de acesso.";}})();</script></html>`;
-app.get("/acesso",(req,res)=>res.send(loginPage()));
-app.post("/api/access-link",loginLimiter,(req,res)=>{const key=req.body?.key;if(typeof key!=="string"||key.length!==43||!timingSafeEqual(hash(key),ACCESS_DIGEST))return res.status(401).json({error:"invalid link"});res.cookie(COOKIE,token(),{secure:true,httpOnly:true,sameSite:"strict",path:"/",maxAge:90*86400000});res.json({ok:true});});
+const accounts={keury:process.env.KEURY_LOGIN_HASH,raphael:process.env.RAPHAEL_LOGIN_HASH};
+if(Object.values(accounts).some(v=>!v||! /^[a-f0-9]{32}:[a-f0-9]{128}$/.test(v)))throw Error("Configure login hashes.");
+const loginPage=()=>`<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#fff"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><title>Saúde em Dia</title><style>body{margin:0;background:#fff;color:#173327;font:16px system-ui}main{max-width:380px;margin:12vh auto;padding:24px}img{width:48px}h1{font-size:26px;margin:16px 0 24px}label{display:block;margin:16px 0 6px}input,button{box-sizing:border-box;width:100%;padding:14px;border:1px solid #cbd5cf;border-radius:10px;font:inherit}button{margin-top:20px;background:#23834c;color:white;border:0;font-weight:600}p{color:#a33}</style><main><img src="/icon.svg" alt=""><h1>Saúde em Dia</h1><form id="login"><label for="user">Usuário</label><input id="user" autocomplete="username" required maxlength="40"><label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required maxlength="128"><button>Entrar</button><p id="message" role="alert"></p></form></main><script>document.getElementById("login").addEventListener("submit",async e=>{e.preventDefault();const b=e.target.querySelector("button");b.disabled=true;const m=document.getElementById("message");try{const r=await fetch("/api/login",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:document.getElementById("user").value,password:document.getElementById("password").value})});if(r.ok){location.replace("/");return;}m.textContent=r.status===429?"Muitas tentativas. Aguarde 15 minutos.":"Usuário ou senha inválidos.";}catch{m.textContent="Não foi possível conectar. Tente novamente.";}finally{b.disabled=false;}});</script></html>`;
+app.get("/acesso",(req,res)=>res.redirect("/"));
+app.post("/api/login",loginLimiter,(req,res)=>{const {username,password}=req.body||{};if(typeof username!=="string"||typeof password!=="string"||username.length>40||password.length>128)return res.sendStatus(401);const name=username.trim().toLowerCase();const known=Object.hasOwn(accounts,name);const [salt,digest]=(known?accounts[name]:accounts.keury).split(":");const match=timingSafeEqual(scryptSync(password,salt,64),Buffer.from(digest,"hex"));if(!known||!match)return res.sendStatus(401);res.cookie(COOKIE,token(),{secure:true,httpOnly:true,sameSite:"strict",path:"/",maxAge:90*86400000});res.json({ok:true});});
 app.get(["/icon.svg","/manifest.webmanifest","/apple-touch-icon.png"],(req,res)=>res.sendFile(resolve("dist",req.path.slice(1))));
 app.use((req,res,next)=>{if(authorized(req))return next();if(req.path.startsWith("/api/"))return res.status(401).json({error:"login"});if(req.method==="GET")return res.send(loginPage());res.sendStatus(401);});
 app.post("/api/logout",(req,res)=>{res.clearCookie(COOKIE,{secure:true,httpOnly:true,sameSite:"strict",path:"/"});res.json({ok:true});});
