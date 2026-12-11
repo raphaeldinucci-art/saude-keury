@@ -8,20 +8,21 @@ export async function extractPdfText(file: File): Promise<string> {
   for (let i = 1; i <= doc.numPages; i++) {
     const page = await doc.getPage(i);
     const content = await page.getTextContent();
-    let line = "";
-    const lines: string[] = [];
-    let lastY: number | null = null;
-    for (const item of content.items) {
-      if (!("str" in item)) continue;
-      const y = item.transform[5] as number;
-      if (lastY !== null && Math.abs(y - lastY) > 2) {
-        lines.push(line);
-        line = "";
-      }
-      line += (line ? " " : "") + item.str;
-      lastY = y;
+    const rows: {y:number; items:{x:number;w:number;s:string}[]}[]=[];
+    for(const item of content.items){
+      if(!("str" in item)||!item.str.trim())continue;
+      const [,,,,x,y]=item.transform;
+      let row=rows.find(r=>Math.abs(r.y-y)<=5);
+      if(!row){row={y,items:[]};rows.push(row);}
+      row.items.push({x,w:item.width,s:item.str.trim()});
     }
-    if (line) lines.push(line);
+    const lines=rows.sort((a,b)=>b.y-a.y).map(row=>{
+      let end=-Infinity;
+      return row.items.sort((a,b)=>a.x-b.x).map(item=>{
+        const gap=item.x-end;end=item.x+item.w;
+        return (gap>15?"\t":" ")+item.s;
+      }).join("").trim();
+    });
     pages.push(lines.join("\n"));
   }
   return pages.join("\n");
