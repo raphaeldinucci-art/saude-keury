@@ -287,18 +287,40 @@ function useRows(data: SaudeData, prevDate: string, curDate: string): Row[] {
 }
 
 function ExamsTab({ data }: { data: SaudeData }) {
-  const dates = data.history.map((h) => h.date);
-  const [curDate, setCurDate] = useState(dates.at(-1) ?? "");
-  const [prevDate, setPrevDate] = useState(dates.at(-2) ?? "");
+  const dates = useMemo(() => [...new Set(data.history.map((h) => h.date))].sort(), [data.history]);
+  // null means all dates, including exams added in the future.
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [datePickerOpen, setDatePickerOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("todos");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  useEffect(() => {
-    if (!dates.includes(curDate)) setCurDate(dates.at(-1) ?? "");
-    if (prevDate && !dates.includes(prevDate)) setPrevDate(dates.at(-2) ?? "");
-  }, [dates.join(), curDate, prevDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const minimum = Math.min(2, dates.length);
+  const selectedDates = useMemo(() => {
+    const valid = selection === null ? dates : dates.filter((d) => selection.includes(d));
+    return valid.length >= minimum ? valid : dates;
+  }, [dates, selection, minimum]);
+  const latestDate = selectedDates.at(-1) ?? "";
 
-  const rows = useRows(data, prevDate, curDate);
+  function toggleDate(date: string) {
+    const next = selectedDates.includes(date)
+      ? selectedDates.filter((d) => d !== date)
+      : dates.filter((d) => d === date || selectedDates.includes(d));
+    if (next.length >= minimum) setSelection(next.length === dates.length ? null : next);
+  }
+
+  const rows = useMemo(() => {
+    const byDate = new Map(data.history.map((h) => [h.date, h]));
+    const entries = selectedDates.map((d) => byDate.get(d));
+    const names = new Set(data.markers.map((m) => m.n));
+    const markers = new Map(data.markers.map((m) => [m.n, m]));
+    for (const e of entries) if (e) for (const k of Object.keys(e.values)) names.add(k);
+    return [...names].map((name) => {
+      const marker = markers.get(name);
+      const results = selectedDates.map((date, i) => ({ date, ...classify(marker, name, entries[i]) }));
+      return { name, marker, group: marker?.g || "Outros", results, cur: classify(marker, name, byDate.get(latestDate)) };
+    });
+  }, [data, selectedDates, latestDate]);
+
   const nq = q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const shown = rows.filter((r) => matchFilter(filter, r.cur.tone) &&
     (r.name + " " + r.group).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(nq));
@@ -306,10 +328,40 @@ function ExamsTab({ data }: { data: SaudeData }) {
 
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-2">
-        <DateSelect label="Anterior" value={prevDate} dates={dates} onChange={setPrevDate} allowNone />
-        <DateSelect label="Atual" value={curDate} dates={dates} onChange={setCurDate} />
-      </div>
+      <button type="button" onClick={() => setDatePickerOpen(true)} disabled={!dates.length}
+        aria-label="Selecionar datas para comparação" className="w-full rounded-xl border px-3 py-2.5 text-left disabled:opacity-60">
+        <span className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Datas para comparação</span>
+          <span className="flex items-center gap-1 text-xs font-medium text-primary">{selectedDates.length} {selectedDates.length === 1 ? "exame" : "exames"} <ChevronDown className="size-4" /></span>
+        </span>
+        <span className="mt-2 flex flex-wrap gap-1.5">
+          {selectedDates.slice(0, 4).map((d) => <span key={d} className="rounded-lg bg-muted px-2 py-1 text-xs font-medium tabular-nums">{formatDate(d)}</span>)}
+          {selectedDates.length > 4 && <span className="rounded-lg bg-muted px-2 py-1 text-xs font-medium">+{selectedDates.length - 4} datas</span>}
+          {!selectedDates.length && <span className="text-sm text-muted-foreground">Nenhum exame disponível</span>}
+        </span>
+      </button>
+      <Sheet open={datePickerOpen} onOpenChange={setDatePickerOpen}>
+        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+          <SheetHeader className="text-left">
+            <SheetTitle>Comparar exames</SheetTitle>
+            <SheetDescription>{dates.length >= 2 ? "Selecione pelo menos duas datas. Você pode comparar todos os exames." : "Selecione a data disponível."}</SheetDescription>
+          </SheetHeader>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => setSelection(null)}>Todos os exames</Button>
+            {dates.length > 2 && <Button size="sm" variant="outline" onClick={() => setSelection(dates.slice(-2))}>2 mais recentes</Button>}
+          </div>
+          <div className="mt-3 max-h-[42dvh] space-y-1 overflow-y-auto overscroll-contain">
+            {[...dates].reverse().map((d) => {
+              const checked = selectedDates.includes(d);
+              return <label key={d} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-3 text-sm">
+                <span>{formatDate(d)} {d === dates.at(-1) && <span className="ml-1 text-xs text-muted-foreground">Mais recente</span>}</span>
+                <input type="checkbox" className="size-5 accent-primary" checked={checked} disabled={checked && selectedDates.length <= minimum} onChange={() => toggleDate(d)} />
+              </label>;
+            })}
+          </div>
+          <Button className="mt-4 w-full rounded-xl" onClick={() => setDatePickerOpen(false)}>Comparar {selectedDates.length} {selectedDates.length === 1 ? "exame" : "exames"}</Button>
+        </SheetContent>
+      </Sheet>
       <div className="relative">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input aria-label="Buscar marcador" placeholder="Buscar marcador" value={q} onChange={(e) => setQ(e.target.value)} className="h-10 rounded-xl bg-muted pl-9" />
@@ -322,6 +374,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
           </button>
         ))}
       </div>
+      {latestDate && <p className="text-[11px] text-muted-foreground">Status e filtros: exame de {formatDate(latestDate)}. — = não informado.</p>}
       {shown.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum marcador encontrado.</p>}
       {groups.map((g) => (
         <section key={g}>
@@ -331,21 +384,25 @@ function ExamsTab({ data }: { data: SaudeData }) {
               const isOpen = open === r.name;
               return (
                 <li key={r.name}>
-                  <button className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 p-3 text-left" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : r.name)}>
+                  <button className="flex w-full items-center gap-3 p-3 text-left" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : r.name)}>
                     <GroupIcon group={r.group} name={r.name} />
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">{r.name}</span>
-                      <span className={`block truncate text-xs ${toneText[r.cur.tone]}`}>{r.cur.label}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-sm font-medium">{r.name}</span>
+                      <span className={`block text-xs ${toneText[r.cur.tone]}`}>{r.cur.label}</span>
                     </span>
-                    <span className="flex items-center gap-1.5 text-sm tabular-nums">
-                      <span className="text-tone-gray">{r.prev.value ?? "—"}</span>
-                      <span className="text-tone-gray">→</span>
-                      <span className={`font-semibold ${toneText[r.cur.tone]}`}>{r.cur.value ?? "—"}</span>
-                      <ChevronDown className={`size-4 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
-                    </span>
+                    <ChevronDown className={`size-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} />
                   </button>
+                  <div className={`grid gap-1.5 px-3 pb-3 ${selectedDates.length >= 3 ? "grid-cols-3" : selectedDates.length === 2 ? "grid-cols-2" : "grid-cols-1"}`}>
+                    {r.results.map((result) => (
+                      <div key={result.date} className={`min-w-0 rounded-lg border px-2 py-1.5 ${result.date === latestDate ? "border-primary/30 bg-tone-green-soft/40" : "bg-background"}`}>
+                        <p className="text-[10px] tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
+                        <p className={`break-words text-sm font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value ?? "—"}</p>
+                        {isOpen && <p className={`break-words text-[10px] ${toneText[result.tone]}`}>{result.label}</p>}
+                      </div>
+                    ))}
+                  </div>
                   {isOpen && (
-                    <div className="space-y-2 px-3 pb-3 pl-16 text-sm">
+                    <div className="space-y-2 px-3 pb-3 text-sm">
                       <p><span className="text-muted-foreground">Referência: </span>{r.marker?.r || "Não informada"}</p>
                       <p><span className="text-muted-foreground">Orientação: </span>{r.marker?.guidance || "Sem orientação cadastrada. Converse com seu médico."}</p>
                     </div>
@@ -357,18 +414,6 @@ function ExamsTab({ data }: { data: SaudeData }) {
         </section>
       ))}
     </div>
-  );
-}
-
-function DateSelect({ label, value, dates, onChange, allowNone }: { label: string; value: string; dates: string[]; onChange: (v: string) => void; allowNone?: boolean }) {
-  return (
-    <label className="rounded-xl border px-3 py-2">
-      <span className="block text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{label}</span>
-      <select aria-label={`Data ${label.toLowerCase()}`} value={value} onChange={(e) => onChange(e.target.value)} className="w-full bg-transparent text-sm font-medium outline-hidden">
-        {allowNone && <option value="">Nenhuma</option>}
-        {[...dates].reverse().map((d) => <option key={d} value={d}>{formatDate(d)}</option>)}
-      </select>
-    </label>
   );
 }
 
