@@ -49,3 +49,29 @@ export function parseText(text: string, markers: Marker[]): ParsedRow[] {
   });
   return rows;
 }
+
+export function parseAutomatic(text: string, markers: Marker[]) {
+ const dates=new Set<string>();
+ const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ for(const line of lines) if(/\bcoleta\b|\bcoletado\b/.test(norm(line))) for(const d of findDates(line)) dates.add(d);
+ if(dates.size!==1) throw new Error("Data de coleta ausente ou ambígua.");
+ const values:Record<string,string>=Object.create(null), references:Record<string,string>=Object.create(null);
+ const names=["Hemoglobina","Hematócrito","Hemácias","Leucócitos","Plaquetas","VCM","HCM","CHCM","RDW","Creatinina","Ureia","Potássio","Sódio","Glicose","Hemoglobina glicada","Colesterol total","HDL","LDL","Triglicerídeos","Ferritina","Ferro","TSH","T4 livre","TGO","TGP","AST","ALT","GGT","Bilirrubina total","Bilirrubina direta","Bilirrubina indireta","Ácido úrico","Cálcio","Magnésio","Fósforo","Proteína C reativa","PCR","Vitamina D","Vitamina B12","Albumina","Proteínas totais"];
+ const candidates=names.map(n=>markers.find(m=>norm(m.n)===norm(n))?.n||n).sort((a,b)=>b.length-a.length);
+ const pair=/^\s*[:.]*\s*([<>≤≥]?\s*-?\d+(?:[.,]\d+)*)\s*(mg\/dL|g\/dL|mmol\/L|mEq\/L|ng\/mL|pg\/mL|U\/L|UI\/mL|fL|pg|%|\/mm³|\/µL)?\s+(?:valores? de refer[eê]ncia\s*:?\s*)?((?:\d+(?:[.,]\d+)*\s*(?:a|até|[-–])\s*\d+(?:[.,]\d+)*)|(?:(?:inferior a|superior a|menor que|maior que|até|[<>≤≥])\s*\d+(?:[.,]\d+)*))\s*(?:mg\/dL|g\/dL|mmol\/L|mEq\/L|ng\/mL|pg\/mL|U\/L|UI\/mL|fL|pg|%|\/mm³|\/µL)?\s*$/i;
+ for(let i=0;i<lines.length;i++){
+ const line=lines[i];
+ const name=candidates.find(n=>norm(line).startsWith(norm(n))&&!/[\p{L}\p{N}]/u.test(line[n.length]||""));
+ if(!name)continue;
+ let rest=line.slice(name.length).trim(), j=i+1;
+ if(!rest||/^[:.]+$/.test(rest)){if(!/^resultado\s*:/i.test(lines[j]||""))continue;rest=lines[j++].replace(/^resultado\s*:/i,"").trim();}
+ let m=rest.match(pair);
+ if(!m&&/^valores? de refer[eê]ncia\s*:/i.test(lines[j]||""))m=(rest+" "+lines[j]).match(pair);
+ if(!m)continue;
+ const value=m[1].trim()+(m[2]?" "+m[2]:""), reference=m[3].trim();
+ if(values[name]&&(values[name]!==value||references[name]!==reference))throw new Error("Resultados conflitantes no laudo.");
+ values[name]=value;references[name]=reference;
+ }
+ if(!Object.keys(values).length)throw new Error("Resultados e referências não identificados com segurança.");
+ return {date:[...dates][0]!,values,references};
+}
