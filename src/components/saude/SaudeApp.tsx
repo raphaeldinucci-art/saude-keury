@@ -38,6 +38,8 @@ interface Row { name: string; marker: Marker | undefined; group: string; prev: C
 export function SaudeApp() {
   const [data, setData] = useState<SaudeData | null>(null);
   const [tab, setTab] = useState<Tab>("exames");
+  const [profileDraft,setProfileDraft]=useState<SaudeData["profile"]|null>(null);
+  const [profileBusy,setProfileBusy]=useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [review, setReview] = useState<ReviewSource | null>(null);
   const [incoming, setIncoming] = useState<SaudeData | null>(null);
@@ -150,7 +152,7 @@ export function SaudeApp() {
           <Logo />
           <div className="min-w-0">
             <h1 className="truncate text-lg font-semibold leading-tight">Saúde em Dia</h1>
-            {data.profile.name && <p className="truncate text-xs text-muted-foreground">{data.profile.name}</p>}
+            <button type="button" className="flex items-center gap-1 text-xs text-muted-foreground" onClick={()=>setProfileDraft({...data.profile})}>{data.profile.name || "Meu perfil"} <ChevronDown className="size-3"/></button>
           </div>
         </div>
         <Button size="sm" className="h-8 shrink-0 rounded-full px-3" onClick={() => setAddOpen(true)}>
@@ -193,6 +195,17 @@ export function SaudeApp() {
         </nav>
       )}
 
+      <Sheet open={!!profileDraft} onOpenChange={o=>{if(!o&&!profileBusy)setProfileDraft(null);}}>
+        <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+          <SheetHeader className="text-left"><SheetTitle>Meu perfil</SheetTitle><SheetDescription>Informações pessoais e histórico de saúde do perfil conectado.</SheetDescription></SheetHeader>
+          {profileDraft && <form className="mt-4 space-y-3" onSubmit={async e=>{e.preventDefault();setProfileBusy(true);try{if(await persist({...data,profile:profileDraft})){setProfileDraft(null);setNotice({kind:"ok",text:"Perfil salvo."});}}finally{setProfileBusy(false);}}}>
+            <label className="block text-sm">Sexo<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={profileDraft.sex||""} onChange={e=>setProfileDraft({...profileDraft,sex:e.target.value})}><option value="">Não informado</option><option>Masculino</option><option>Feminino</option><option>Outro</option><option>Prefiro não informar</option></select></label>
+            <div className="grid grid-cols-3 gap-2">{([["age","Idade (anos)",0,130],["height","Altura (cm)",1,280],["weight","Peso (kg)",0.1,700]] as const).map(([k,label,min,max])=><label key={k} className="text-sm">{label}<Input className="mt-1" type="number" min={min} max={max} step={k==="age"?1:0.1} value={profileDraft[k]||""} onChange={e=>setProfileDraft({...profileDraft,[k]:e.target.value})}/></label>)}</div>
+            <label className="block text-sm">Doenças ou comorbidades<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 text-sm" value={profileDraft.clinicalHistory} onChange={e=>setProfileDraft({...profileDraft,clinicalHistory:e.target.value})} placeholder="Informe condições de saúde, se houver."/></label>
+            <Button type="submit" disabled={profileBusy} className="w-full">{profileBusy?"Salvando…":"Salvar perfil"}</Button>
+          </form>}
+        </SheetContent>
+      </Sheet>
       <Sheet open={addOpen} onOpenChange={setAddOpen}>
         <SheetContent side="bottom" className="rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
