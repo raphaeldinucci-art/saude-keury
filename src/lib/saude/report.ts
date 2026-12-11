@@ -33,7 +33,7 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
   }
   function prepare(W:number,H:number,cols:number,size:number){
     const pw=(W-2*M-(cols-1)*GAP)/cols;
-    const vw=Math.min(66,Math.max(dates.length<=3?50:42,Math.min(pw*0.22,(pw-125)/dates.length)));const nw=pw-vw*dates.length;
+    const nw=Math.min(225,Math.max(175,pw*0.35));const vw=(pw-nw)/dates.length;
     if(nw<110)return null;
     const lh=size*1.12,gh=size+3,capacity=H-TOP-BOTTOM-HEAD;
     const items=ordered.map(r=>{font(size);const name=wrap(r.name,nw-8);font(size,true);const values=r.values.map(v=>wrap(v.value??"—",vw-5));return {...r,nameLines:name,valueLines:values,height:Math.max(name.length,...values.map(v=>v.length))*lh+1.7};});
@@ -42,10 +42,11 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
     const panels:Item[][]=[];let panel:Item[]=[],used=0,g="";
     for(const r of items){let h=r.height+(g===r.group?0:gh);if(panel.length&&used+h>capacity){panels.push(panel);panel=[];used=0;g="";h=r.height+gh;}if(h>capacity)return null;panel.push(r);used+=h;g=r.group;}
     if(panel.length)panels.push(panel);
-    if(cols===2&&panels.length===2){let best=Infinity,split=0;for(let k=1;k<items.length;k++){const a=usedHeight(items.slice(0,k)),b=usedHeight(items.slice(k));if(a<=capacity&&b<=capacity&&Math.abs(a-b)<best){best=Math.abs(a-b);split=k;}}if(split)panels.splice(0,2,items.slice(0,split),items.slice(split));}
+    if(panels.length===2){let best=Infinity,split=0;for(let k=1;k<items.length;k++){const a=usedHeight(items.slice(0,k)),b=usedHeight(items.slice(k));const score=Math.abs(a-b)+(items[k-1].group===items[k].group?80:0);if(a<=capacity&&b<=capacity&&score<best){best=score;split=k;}}if(split)panels.splice(0,2,items.slice(0,split),items.slice(split));}
     return {W,H,cols,size,pw,vw,nw,lh,gh,panels,pages:Math.ceil(panels.length/cols)};
   }
-  const layouts=[];for(const [W,H] of [[595.28,841.89],[841.89,595.28]])for(const cols of [1,2])for(const size of [10,9.5,9,8.5]){const p=prepare(W,H,cols,size);if(p)layouts.push(p);}
+  // One full-width vertical table per portrait page, with exam dates in chronological columns.
+  const layouts=[];for(const size of [11,10.5,10,9.5,9]){const p=prepare(595.28,841.89,1,size);if(p)layouts.push(p);}
   layouts.sort((a,b)=>a.pages-b.pages||b.size-a.size||a.W-b.W||a.cols-b.cols);const p=layouts[0];if(!p)throw Error("Há resultados longos demais para um relatório legível.");
   const {W,H,cols,size,pw,vw,nw,lh,gh,panels,pages}=p;const images:Uint8Array[]=[];
   function rect(x:number,y:number,w:number,h:number,c:string){ctx.fillStyle=c;ctx.fillRect(x,y,w,h);}
@@ -59,7 +60,7 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
     font(8);text("— = não informado  •  Resultados conforme classificação cadastrada",M,68,"#59685f");
     for(let col=0;col<cols;col++){
       const panel=panels[page*cols+col];if(!panel)continue;const x=M+col*(pw+GAP);let y=TOP,g="";
-      rect(x,y,pw,HEAD,"#e8f2eb");font(8.5,true);text("Marcador",x+4,y+11,"#24563a");dates.forEach((d,i)=>center(dateLabel(d).slice(0,6)+d.slice(2,4),x+nw+(i+0.5)*vw,y+11,"#24563a"));y+=HEAD;
+      rect(x,y,pw,HEAD,"#e8f2eb");font(8.5,true);text("Marcador",x+4,y+11,"#24563a");dates.forEach((d,i)=>center(dateLabel(d),x+nw+(i+0.5)*vw,y+11,"#24563a"));y+=HEAD;
       for(const r of panel){
         if(g!==r.group){g=r.group;rect(x,y,pw,gh,"#f0f5f1");font(size,true);text(g.toUpperCase(),x+4,y+size+1,"#24563a");y+=gh;}
         rect(x+nw+(dates.length-1)*vw,y,vw,r.height,"#f4faf6");font(size);r.nameLines.forEach((s,i)=>text(s,x+4,y+size+0.5+i*lh));font(size,true);r.valueLines.forEach((v,i)=>v.forEach((s,j)=>center(s,x+nw+(i+0.5)*vw,y+size+0.5+j*lh,color[r.values[i].tone])));rect(x,y+r.height-0.35,pw,0.35,"#dce5df");y+=r.height;
