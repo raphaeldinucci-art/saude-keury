@@ -40,8 +40,8 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
     const pw=(W-2*M-(cols-1)*GAP)/cols;
     const nw=Math.min(225,Math.max(175,pw*0.35));const vw=(pw-nw)/dates.length;
     if(nw<110)return null;
-    const lh=size*1.12,gh=size+3,capacity=H-TOP-BOTTOM-HEAD;
-    const items=ordered.map(r=>{font(size);const name=wrap(r.name,nw-8);font(size,true);const values=r.values.map(v=>wrap(v.value??"—",vw-5));return {...r,nameLines:name,valueLines:values,height:Math.max(name.length,...values.map(v=>v.length))*lh+1.7};});
+    const lh=size*1.18,gh=size+5,capacity=H-TOP-BOTTOM-HEAD;
+    const items=ordered.map(r=>{font(size);const name=wrap(r.name,nw-8);font(size,true);const values=r.values.map(v=>wrap(v.value??"—",vw-5));return {...r,nameLines:name,valueLines:values,height:Math.max(name.length,...values.map(v=>v.length))*lh+3};});
     type Item=(typeof items)[number];
     function usedHeight(arr:Item[]){let h=0,g="";for(const r of arr){if(r.group!==g){h+=gh;g=r.group;}h+=r.height;}return h;}
     const panels:Item[][]=[];let panel:Item[]=[],used=0,g="";
@@ -66,11 +66,11 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
     font(8.5,true);let lx=M;for(const [label,c] of [["Normal",color.green],["Alterado / acompanhar",color.orange],["Fora da referência",color.red],["Sem classificação",color.gray]]){rect(lx,53+shift,5,5,c);text(label,lx+8,58+shift,c);lx+=ctx.measureText(label).width+18;}
     font(8);text("— = não informado  •  Resultados conforme classificação cadastrada",M,68+shift,"#59685f");
     for(let col=0;col<cols;col++){
-      const panel=panels[page*cols+col];if(!panel)continue;const x=M+col*(pw+GAP);let y=TOP,g="";
-      rect(x,y,pw,HEAD,"#e8f2eb");font(8.5,true);text("Marcador",x+4,y+11,"#24563a");dates.forEach((d,i)=>center(dateLabel(d),x+nw+(i+0.5)*vw,y+11,"#24563a"));y+=HEAD;
+      const panel=panels[page*cols+col];if(!panel)continue;const x=M+col*(pw+GAP);let y=TOP,g="",rowIndex=0;
+      rect(x,y,pw,HEAD,"#e8f2eb");font(8.5,true);text("Marcador",x+4,y+11,"#24563a");dates.forEach((d,i)=>center(dateLabel(d),x+nw+(i+0.5)*vw,y+11,"#24563a"));for(let i=0;i<dates.length;i++)rect(x+nw+i*vw,y,0.55,HEAD,"#b8cbbd");y+=HEAD;
       for(const r of panel){
         if(g!==r.group){g=r.group;rect(x,y,pw,gh,"#f0f5f1");font(size,true);text(g.toUpperCase(),x+4,y+size+1,"#24563a");y+=gh;}
-        rect(x+nw+(dates.length-1)*vw,y,vw,r.height,"#f4faf6");font(size);r.nameLines.forEach((s,i)=>text(s,x+4,y+size+0.5+i*lh));font(size,true);r.valueLines.forEach((v,i)=>v.forEach((s,j)=>center(s,x+nw+(i+0.5)*vw,y+size+0.5+j*lh,color[r.values[i].tone])));rect(x,y+r.height-0.35,pw,0.35,"#dce5df");y+=r.height;
+        rect(x,y,pw,r.height,rowIndex++%2===0?"#ffffff":"#f3f6f4");rect(x+nw+(dates.length-1)*vw,y,vw,r.height,"#eaf5ed");font(size);r.nameLines.forEach((s,i)=>text(s,x+4,y+size+0.5+i*lh));font(size,true);r.valueLines.forEach((v,i)=>v.forEach((s,j)=>center(s,x+nw+(i+0.5)*vw,y+size+0.5+j*lh,color[r.values[i].tone])));for(let i=0;i<dates.length;i++)rect(x+nw+i*vw,y,0.45,r.height,"#cbd8cf");rect(x,y+r.height-0.55,pw,0.55,"#cbd8cf");y+=r.height;
       }
     }
     rect(M,H-20,W-2*M,0.5,"#dce5df");font(8);text("Resumo de resultados cadastrados. Não substitui avaliação médica.",M,H-9,"#69746e");right("Página "+(page+1)+" / "+pages,W-M,H-9,"#69746e");
