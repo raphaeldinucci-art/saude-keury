@@ -5,7 +5,32 @@ const tone: Record<Tone,string> = { green:"#138346", orange:"#c57120", red:"#b42
 const dateLabel=(d:string)=>d.split("-").reverse().join("/");
 const normalize=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 
-export function createExamReport(data:SaudeData,requestedDates:string[]): File[] {
+// Package the rendered comparison cards into a single standard A4 PDF.
+function makePdf(images:Uint8Array[],pixelW:number,pixelH:number):Blob{
+  const enc=new TextEncoder(),chunks:Uint8Array[]=[],offsets:number[]=[0];let size=0;
+  function add(b:Uint8Array){chunks.push(b);size+=b.byteLength;}
+  function str(s:string){add(enc.encode(s));}
+  function obj(n:number,body:string,stream?:Uint8Array){
+    offsets[n]=size;str(n+" 0 obj\n"+body);
+    if(stream){str("\nstream\n");add(stream);str("\nendstream");}
+    str("\nendobj\n");
+  }
+  str("%PDF-1.4\n");
+  obj(1,"<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2,"<< /Type /Pages /Count "+images.length+" /Kids ["+images.map((_,i)=>(3+i*3)+" 0 R").join(" ")+"] >>");
+  images.forEach((img,i)=>{
+    const n=3+i*3;
+    obj(n,"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /XObject << /Im0 "+(n+1)+" 0 R >> >> /Contents "+(n+2)+" 0 R >>");
+    obj(n+1,"<< /Type /XObject /Subtype /Image /Width "+pixelW+" /Height "+pixelH+" /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length "+img.length+" >>",img);
+    const draw=enc.encode("q 595.28 0 0 841.89 0 0 cm /Im0 Do Q");
+    obj(n+2,"<< /Length "+draw.length+" >>",draw);
+  });
+  const xref=size;
+  str("xref\n0 "+offsets.length+"\n0000000000 65535 f \n"+offsets.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("")+"trailer\n<< /Size "+offsets.length+" /Root 1 0 R >>\nstartxref\n"+xref+"\n%%EOF\n");
+  return new Blob(chunks.map(x=>x.buffer.slice(x.byteOffset,x.byteOffset+x.byteLength) as ArrayBuffer),{type:"application/pdf"});
+}
+
+export function createExamReport(data:SaudeData,requestedDates:string[]): File {
   const dates=[...new Set(requestedDates)].filter(d=>data.history.some(h=>h.date===d)).sort().slice(-6);
   if(!dates.length)throw Error("Selecione ao menos um exame.");
   const entries=dates.map(d=>data.history.find(h=>h.date===d));
@@ -21,10 +46,10 @@ export function createExamReport(data:SaudeData,requestedDates:string[]): File[]
   const groups=[...new Set(rows.map(r=>r.group))];
   const W=Math.max(640,dates.length*132+76), M=26, inner=W-2*M, gap=8;
   const tileW=Math.min(130,Math.floor((inner-24-(dates.length-1)*gap)/dates.length));
-  // Keep each canvas within conservative iPhone canvas dimensions and pixel budget.
-  const maxH=Math.min(7800,Math.floor(7600000/W));
+  // A4 portrait, with crisp 2x rendering and rows kept together.
+  const maxH=Math.round(W*841.89/595.28), scale=2;
   const canvas=document.createElement("canvas");canvas.width=W;canvas.height=1;
-  const measure=canvas.getContext("2d");if(!measure)throw Error("Não foi possível gerar a imagem.");
+  const measure=canvas.getContext("2d");if(!measure)throw Error("Não foi possível gerar o PDF.");
   let ctx:CanvasRenderingContext2D=measure;
   function font(size:number,bold=false){ctx.font=(bold?"600 ":"400 ")+size+"px -apple-system, BlinkMacSystemFont, Arial, sans-serif";}
   function wrap(s:string,width:number):string[]{
@@ -78,13 +103,14 @@ export function createExamReport(data:SaudeData,requestedDates:string[]): File[]
   for(const item of prepared){
     let extra=item.group===prev?0:36;
     if(batch.length&&used+extra+item.h+footerH>maxH){batches.push({items:batch,height:used+footerH});batch=[];used=headerH;prev="";extra=36;}
-    if(item.h+headerH+36+footerH>maxH)throw Error("Um resultado está longo demais para gerar uma imagem legível.");
+    if(item.h+headerH+36+footerH>maxH)throw Error("Um resultado está longo demais para gerar um PDF legível.");
     batch.push(item);used+=extra+item.h;prev=item.group;
   }
   if(batch.length)batches.push({items:batch,height:used+footerH});
-  const files:File[]=[];
-  batches.forEach(({items,height},page)=>{
-    canvas.height=height;ctx=canvas.getContext("2d")!;
+  const images:Uint8Array[]=[];
+  batches.forEach(({items},page)=>{
+    const height=maxH;
+    canvas.width=W*scale;canvas.height=height*scale;ctx=canvas.getContext("2d")!;ctx.scale(scale,scale);
     ctx.fillStyle="#fff";ctx.fillRect(0,0,W,height);
     round(M,22,56,56,28,"#19894c");icon(heart,M+12,34,32,"#fff");
     font(30,true);text("Saúde em Dia",M+70,46);
@@ -110,20 +136,17 @@ export function createExamReport(data:SaudeData,requestedDates:string[]): File[]
     }
     line(M,height-45,W-M,height-45,"#dfe5e1");font(15);text("— = não informado. Não substitui avaliação médica.",M,height-24,"#68766e");
     if(batches.length>1){font(14,true);const label=(page+1)+"/"+batches.length;text(label,W-M-ctx.measureText(label).width,height-24,"#68766e");}
-    const encoded=canvas.toDataURL("image/png").split(",")[1];if(!encoded)throw Error("Não foi possível salvar a imagem.");
-    const raw=atob(encoded);const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
-    files.push(new File([bytes],"Saude-em-Dia-comparativo-"+dates[dates.length-1]+(batches.length>1?"-"+(page+1):"")+".png",{type:"image/png"}));
+    const encoded=canvas.toDataURL("image/jpeg",0.96).split(",")[1];if(!encoded)throw Error("Não foi possível gerar a página do PDF.");
+    const raw=atob(encoded);images.push(Uint8Array.from(raw,v=>v.charCodeAt(0)));
   });
   canvas.width=1;canvas.height=1;
-  return files;
+  return new File([makePdf(images,W*scale,maxH*scale)],"Saude-em-Dia-comparativo-"+dates[dates.length-1]+".pdf",{type:"application/pdf"});
 }
 
-export async function shareExamReport(files:File[]){
-  if(navigator.canShare?.({files})){
-    try{await navigator.share({files,title:"Comparação de exames"});return;}
+export async function shareExamReport(file:File){
+  if(navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file],title:"Comparação de exames"});return;}
     catch(e){if(e instanceof Error&&e.name==="AbortError")return;}
   }
-  if(files.length>1)throw Error("O navegador não permite compartilhar todas as imagens juntas. Salve cada imagem abaixo.");
-  const file=files[0];if(!file)return;
   const url=URL.createObjectURL(file);const a=document.createElement("a");a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
