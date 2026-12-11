@@ -297,37 +297,41 @@ function ExamsTab({ data }: { data: SaudeData }) {
   const [reportError,setReportError]=useState("");
   const [reportBusy,setReportBusy]=useState(false);
   const recentDates=dates.slice(-6);
-  const [reportFiles,setReportFiles]=useState<File[]>([]);
-  const [reportPreview,setReportPreview]=useState<{file:File;url:string}[]>([]);
+  const [reportFile,setReportFile]=useState<File|null>(null);
+  const [reportUrl,setReportUrl]=useState("");
   useEffect(()=>{
-    const preview=reportFiles.map(file=>({file,url:URL.createObjectURL(file)}));
-    setReportPreview(preview);
-    return ()=>preview.forEach(p=>URL.revokeObjectURL(p.url));
-  },[reportFiles]);
+    if(!reportFile){setReportUrl("");return;}
+    const url=URL.createObjectURL(reportFile);
+    setReportUrl(url);
+    return ()=>URL.revokeObjectURL(url);
+  },[reportFile]);
   function openReport(){
     setReportDates(recentDates);
-    setReportFiles([]);
+    setReportFile(null);
     setReportError("");
     setReportOpen(true);
   }
   function changeReportDates(dates:string[]){
     setReportDates(dates);
-    setReportFiles([]);
+    setReportFile(null);
     setReportError("");
   }
-  function exportReport(){
+  async function exportReport(){
     if(reportBusy)return;
     setReportBusy(true);
     setReportError("");
     try{
-      setReportFiles(createExamReport(data,reportDates.filter(d=>recentDates.includes(d))));
-    }catch(e){setReportError(e instanceof Error?e.message:"Não foi possível exportar a imagem.");}
+      const file=createExamReport(data,reportDates.filter(d=>recentDates.includes(d)));
+      setReportFile(file);
+      await shareExamReport(file);
+    }catch(e){setReportError(e instanceof Error?e.message:"Não foi possível gerar o PDF.");}
     finally{setReportBusy(false);}
   }
-  async function shareReport(files:File[]){
+  async function shareReport(){
+    if(!reportFile)return;
     setReportError("");
-    try{await shareExamReport(files);}
-    catch(e){setReportError(e instanceof Error?e.message:"Não foi possível compartilhar a imagem.");}
+    try{await shareExamReport(reportFile);}
+    catch(e){setReportError(e instanceof Error?e.message:"Não foi possível compartilhar o PDF.");}
   }
   const [filter, setFilter] = useState<Filter>("todos");
   const [q, setQ] = useState("");
@@ -401,13 +405,13 @@ function ExamsTab({ data }: { data: SaudeData }) {
         </SheetContent>
       </Sheet>
       <Button variant="outline" size="sm" className="h-9 w-full rounded-xl border-primary/30 text-primary" disabled={!dates.length} onClick={openReport}>
-        <Download className="size-4" /> Exportar imagem
+        <Download className="size-4" /> Exportar PDF
       </Button>
-      <Sheet open={reportOpen} onOpenChange={o=>{setReportOpen(o);if(!o){setReportFiles([]);setReportError("");}}}>
+      <Sheet open={reportOpen} onOpenChange={o=>{setReportOpen(o);if(!o){setReportFile(null);setReportError("");}}}>
         <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
-            <SheetTitle>Exportar comparação em imagem</SheetTitle>
-            <SheetDescription>Selecione até os seis exames mais recentes. A imagem mostra todos os marcadores com os mesmos balões e cores da tela, independentemente dos filtros.</SheetDescription>
+            <SheetTitle>Exportar comparação em PDF</SheetTitle>
+            <SheetDescription>Selecione até os seis exames mais recentes. O PDF mostra todos os marcadores com os mesmos balões e cores da tela, independentemente dos filtros.</SheetDescription>
           </SheetHeader>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates)}>Todos disponíveis ({recentDates.length})</Button>
@@ -419,19 +423,14 @@ function ExamsTab({ data }: { data: SaudeData }) {
               <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} onChange={()=>changeReportDates(reportDates.includes(d)?reportDates.filter(x=>x!==d):[...reportDates,d])} />
             </label>)}
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Imagem PNG gerada no aparelho. Relatórios muito longos podem ser divididos para manter a qualidade.</p>
-          <Button className="mt-3 w-full rounded-xl" disabled={reportBusy||!reportDates.length} onClick={exportReport}>
-            <FileText className="size-4" /> {reportBusy?"Gerando imagem…":"Gerar imagem ("+reportDates.length+" exame"+(reportDates.length===1?"":"s")+")"}
+          <p className="mt-3 text-xs text-muted-foreground">Um único PDF A4, com todos os resultados e os balões da tela. Gerado no aparelho.</p>
+          <Button className="mt-3 w-full rounded-xl" disabled={reportBusy||!reportDates.length} onClick={()=>void exportReport()}>
+            <FileText className="size-4" /> {reportBusy?"Gerando PDF…":"Gerar PDF ("+reportDates.length+" exame"+(reportDates.length===1?"":"s")+")"}
           </Button>
-          {reportPreview.length>0&&<div className="mt-3 space-y-2">
-            <Button className="w-full rounded-xl" onClick={()=>void shareReport(reportFiles)}><Share className="size-4"/> Compartilhar / salvar imagem{reportFiles.length>1?"s":""}</Button>
-            {reportPreview.map((p,i)=><div key={p.url} className="rounded-xl border p-2">
-              <div className="max-h-72 overflow-auto rounded-lg bg-white"><img src={p.url} alt={"Comparação de exames, imagem "+(i+1)} className="w-full h-auto"/></div>
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <a href={p.url} download={p.file.name} className="text-xs font-medium text-primary">Baixar PNG{reportPreview.length>1?" "+(i+1):""}</a>
-                <Button variant="outline" size="sm" onClick={()=>void shareReport([p.file])}><Share className="size-3"/> Compartilhar</Button>
-              </div>
-            </div>)}
+          {reportFile&&reportUrl&&<div className="mt-3 space-y-2">
+            <p role="status" className="text-sm font-medium text-primary">PDF gerado.</p>
+            <a href={reportUrl} download={reportFile.name} className="flex h-10 items-center justify-center gap-2 rounded-xl border border-primary/30 text-sm font-medium text-primary"><Download className="size-4"/> Baixar PDF</a>
+            <Button variant="outline" className="w-full rounded-xl" onClick={()=>void shareReport()}><Share className="size-4"/> Compartilhar PDF</Button>
           </div>}
           {reportError && <p role="alert" className="mt-2 text-sm text-tone-red">{reportError}</p>}
         </SheetContent>
