@@ -139,7 +139,7 @@ export function SaudeApp() {
   const empty = data.history.length === 0 && data.markers.length === 0;
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-background">
+    <div className="mx-auto flex min-h-dvh w-full min-w-0 max-w-lg flex-col bg-background">
       <input ref={jsonRef} type="file" accept=".json,application/json,text/plain" className="hidden" data-testid="json-input"
         onChange={(e) => { void onJsonFile(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden" data-testid="pdf-input"
@@ -147,12 +147,12 @@ export function SaudeApp() {
       <input ref={photoRef} type="file" accept="image/*" className="hidden" data-testid="photo-input"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) setReview({ kind: "photo", file: f }); e.target.value = ""; }} />
 
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b bg-background/95 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur">
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b bg-background/95 px-3 sm:px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] backdrop-blur">
         <div className="flex min-w-0 items-center gap-2.5">
           <Logo />
           <div className="min-w-0">
             <h1 className="truncate text-lg font-semibold leading-tight">Saúde em Dia</h1>
-            <button type="button" className="flex items-center gap-1 text-xs text-muted-foreground" onClick={()=>setProfileDraft({...data.profile})}>{data.profile.name || "Meu perfil"} <ChevronDown className="size-3"/></button>
+            <button type="button" className="flex min-h-8 max-w-full items-center gap-1 text-sm text-muted-foreground" onClick={()=>setProfileDraft({...data.profile})}>{data.profile.name || "Meu perfil"} <ChevronDown className="size-3"/></button>
           </div>
         </div>
         <Button size="sm" className="h-8 shrink-0 rounded-full px-3" onClick={() => setAddOpen(true)}>
@@ -167,7 +167,7 @@ export function SaudeApp() {
         </p>
       )}
 
-      <main className="flex-1 px-4 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] pt-3">
+      <main className="min-w-0 flex-1 px-3 sm:px-4 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] pt-3">
         {empty ? (
           <Onboarding onImport={() => jsonRef.current?.click()} onAdd={() => setAddOpen(true)} />
         ) : tab === "exames" ? (
@@ -196,13 +196,13 @@ export function SaudeApp() {
       )}
 
       <Sheet open={!!profileDraft} onOpenChange={o=>{if(!o&&!profileBusy)setProfileDraft(null);}}>
-        <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+        <SheetContent side="bottom" className="max-h-[85dvh] w-full max-w-lg mx-auto overflow-y-auto overscroll-contain rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left"><SheetTitle>Meu perfil</SheetTitle><SheetDescription>Informações pessoais e histórico de saúde do perfil conectado.</SheetDescription></SheetHeader>
           {profileDraft && <form className="mt-4 space-y-3" onSubmit={async e=>{e.preventDefault();setProfileBusy(true);try{if(await persist({...data,profile:profileDraft})){setProfileDraft(null);setNotice({kind:"ok",text:"Perfil salvo."});}}finally{setProfileBusy(false);}}}>
-            <label className="block text-sm">Sexo<select className="mt-1 h-10 w-full rounded-md border bg-background px-3" value={profileDraft.sex||""} onChange={e=>setProfileDraft({...profileDraft,sex:e.target.value})}><option value="">Não informado</option><option>Masculino</option><option>Feminino</option><option>Outro</option><option>Prefiro não informar</option></select></label>
-            <div className="grid grid-cols-3 gap-2">{([["age","Idade (anos)",0,130],["height","Altura (cm)",1,280],["weight","Peso (kg)",0.1,700]] as const).map(([k,label,min,max])=><label key={k} className="text-sm">{label}<Input className="mt-1" type="number" min={min} max={max} step={k==="age"?1:0.1} value={profileDraft[k]||""} onChange={e=>setProfileDraft({...profileDraft,[k]:e.target.value})}/></label>)}</div>
-            <label className="block text-sm">Doenças ou comorbidades<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 text-sm" value={profileDraft.clinicalHistory} onChange={e=>setProfileDraft({...profileDraft,clinicalHistory:e.target.value})} placeholder="Informe condições de saúde, se houver."/></label>
-            <Button type="submit" disabled={profileBusy} className="w-full">{profileBusy?"Salvando…":"Salvar perfil"}</Button>
+            <label className="block text-sm">Sexo<select className="mt-1 h-11 w-full rounded-md border bg-background px-3 text-base" value={profileDraft.sex||""} onChange={e=>setProfileDraft({...profileDraft,sex:e.target.value})}><option value="">Não informado</option><option>Masculino</option><option>Feminino</option><option>Outro</option><option>Prefiro não informar</option></select></label>
+            <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3">{([["age","Idade (anos)",0,130],["height","Altura (cm)",1,280],["weight","Peso (kg)",0.1,700]] as const).map(([k,label,min,max])=><label key={k} className="text-sm">{label}<Input className="mt-1 h-11 min-w-0 text-base" type="number" min={min} max={max} step={k==="age"?1:0.1} value={profileDraft[k]||""} onChange={e=>setProfileDraft({...profileDraft,[k]:e.target.value})}/></label>)}</div>
+            <label className="block text-sm">Doenças ou comorbidades<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 text-base" value={profileDraft.clinicalHistory} onChange={e=>setProfileDraft({...profileDraft,clinicalHistory:e.target.value})} placeholder="Informe condições de saúde, se houver."/></label>
+            <Button type="submit" disabled={profileBusy} className="h-11 w-full">{profileBusy?"Salvando…":"Salvar perfil"}</Button>
           </form>}
         </SheetContent>
       </Sheet>
@@ -414,7 +414,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
         </span>
       </button>
       <Sheet open={datePickerOpen} onOpenChange={setDatePickerOpen}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+        <SheetContent side="bottom" className="max-h-[85dvh] w-full max-w-lg mx-auto overflow-y-auto overscroll-contain rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
             <SheetTitle>Comparar exames</SheetTitle>
             <SheetDescription>{dates.length >= 2 ? "Selecione pelo menos duas datas. Você pode comparar todos os exames." : "Selecione a data disponível."}</SheetDescription>
@@ -439,7 +439,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
         <Download className="size-4" /> Exportar PDF
       </Button>
       <Sheet open={reportOpen} onOpenChange={o=>{setReportOpen(o);if(!o){setReportFile(null);setReportError("");}}}>
-        <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
+        <SheetContent side="bottom" className="max-h-[85dvh] w-full max-w-lg mx-auto overflow-y-auto overscroll-contain rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
             <SheetTitle>Exportar comparação em PDF</SheetTitle>
             <SheetDescription>Selecione até os seis exames mais recentes. O PDF compara todos os marcadores em uma tabela compacta, mantendo as cores, independentemente dos filtros.</SheetDescription>
@@ -470,7 +470,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         <Input aria-label="Buscar marcador" placeholder="Buscar marcador" value={q} onChange={(e) => setQ(e.target.value)} className="h-10 rounded-xl bg-muted pl-9" />
       </div>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0">
         {FILTERS.map((f) => (
           <button key={f.id} onClick={() => setFilter(f.id)} aria-pressed={filter === f.id}
             className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium ${filter === f.id ? "border-primary bg-primary text-primary-foreground" : "bg-background text-muted-foreground"}`}>
@@ -498,7 +498,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </button>
                   <div className="flex flex-wrap items-stretch gap-1.5 px-2.5 pb-1.5">
                     {r.results.map((result) => (
-                      <div key={result.date} className={`w-[calc(20%_-_1.2px)] min-w-[3.75rem] max-w-[5.5rem] rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "bg-background"}`}>
+                      <div key={result.date} className={`w-[calc((100%_-_12px)/3)] min-w-0 max-w-[5.5rem] min-[400px]:w-[calc((100%_-_18px)/4)] rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "bg-background"}`}>
                         <p className="text-[10px] leading-tight tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
                         <p className={`whitespace-nowrap text-xs leading-none font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value?.match(/^\s*[<>≤≥]?\s*-?\d+(?:[.,]\d+)*/)?.[0].trim() ?? result.value ?? "—"}</p>
 
@@ -566,7 +566,7 @@ function HistoryTab({ data, onDelete }: { data: SaudeData; onDelete: (dates: str
   const valid = selected.filter(d=>data.history.some(h=>h.date===d));
   return (
     <div className="space-y-2">
-      {data.history.length>0 && <div className="flex items-center justify-between gap-2">
+      {data.history.length>0 && <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted-foreground">{valid.length} selecionado(s)</span>
         <Button variant="outline" size="sm" disabled={!valid.length||busy} className="text-destructive" onClick={()=>setConfirm(true)}><Trash2 className="size-4"/> Excluir selecionados</Button>
       </div>}
@@ -574,7 +574,7 @@ function HistoryTab({ data, onDelete }: { data: SaudeData; onDelete: (dates: str
         <div key={h.date} className="rounded-2xl border">
           <div className="flex items-center gap-2 pl-4">
             <input type="checkbox" aria-label={"Selecionar exame de "+formatDate(h.date)} className="size-5 shrink-0 accent-primary" checked={valid.includes(h.date)} disabled={busy} onChange={e=>setSelected(s=>e.target.checked?[...s,h.date]:s.filter(d=>d!==h.date))}/>
-            <button className="flex flex-1 items-center justify-between p-4 text-left" aria-expanded={open===h.date} onClick={()=>setOpen(open===h.date?null:h.date)}>
+            <button className="flex min-w-0 flex-1 items-center justify-between p-3 text-left" aria-expanded={open===h.date} onClick={()=>setOpen(open===h.date?null:h.date)}>
               <span><span className="block font-medium">{formatDate(h.date)}</span><span className="text-xs text-muted-foreground">{Object.keys(h.values).length} valores</span></span>
               <ChevronDown className="size-4 text-muted-foreground"/>
             </button>
@@ -618,7 +618,7 @@ function CareTab({ data, onExport, onImport, onClear }: { data: SaudeData; onExp
           <ul className="space-y-2">
             {care.map((r) => (
               <li key={r.name} className="rounded-2xl border p-3 text-sm">
-                <p className="flex justify-between gap-2 font-medium"><span>{r.name}</span><span className={toneText[r.cur.tone]}>{r.cur.label}</span></p>
+                <p className="flex flex-wrap justify-between gap-2 font-medium"><span>{r.name}</span><span className={toneText[r.cur.tone]}>{r.cur.label}</span></p>
                 <p className="mt-1 text-muted-foreground">{examGuidance(r.name, r.cur, r.marker?.guidance)}</p>
               </li>
             ))}
