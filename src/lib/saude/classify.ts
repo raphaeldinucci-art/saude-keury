@@ -12,7 +12,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 const TONE_LABEL: Record<Tone, string> = {
   green: "Dentro da referência",
   orange: "Desvio leve",
-  red: "Prioridade",
+  red: "Fora da referência",
   gray: "Indefinido",
 };
 
@@ -47,13 +47,30 @@ export interface Classification {
 export function classify(marker: Marker | undefined, name: string, entry: HistoryEntry | undefined): Classification {
   const value = entry?.values[name];
   if (!entry || value === undefined || value.trim() === "") return { value: undefined, tone: "gray", label: "Ausente" };
-  const tone = entry.tone[name];
-  const status = entry.status[name];
-  if (tone) return { value, tone, label: status ? STATUS_LABEL[status] : TONE_LABEL[tone] };
-  if (status) return { value, tone: "gray", label: STATUS_LABEL[status] };
-  const range = marker ? parseSimpleRange(marker.r) : null;
-  const num = parseNumber(value);
-  if (range && num !== null && num >= range.min && num <= range.max)
-    return { value, tone: "green", label: "Dentro da referência" };
-  return { value, tone: "gray", label: "Revisar" };
+  const reference=marker?.r?.trim()||"";
+  const split=/^(-?\d+(?:[.,]\d+)*)(?:\s*(.*))?$/;
+  const v=value.trim().match(split);
+  const range=reference.match(/^(-?\d+(?:[.,]\d+)*)\s*(?:-|–|—|a|até)\s*(-?\d+(?:[.,]\d+)*)\s*(.*)$/i);
+  const bound=reference.match(/^(inferior a|superior a|menor que|maior que|igual ou superior a|igual ou inferior a|até|[<>≤≥])\s*(-?\d+(?:[.,]\d+)*)\s*(.*)$/i);
+  const unit=(s:string)=>s.replace(/\s/g,"").replace(/μ/g,"µ").toLowerCase();
+  const compatible=(u:string)=>!!v && (!unit(u)||unit(v[2]||"")===unit(u));
+  const num=v?parseNumber(v[1]):null;
+  const result=(direction:"high"|"low"|"ok"):Classification=>({value,tone:direction==="ok"?"green":"red",label:direction==="ok"?"Dentro da referência":direction==="high"?"Acima da referência":"Abaixo da referência"});
+  if(num!==null&&range&&compatible(range[3])){
+    const min=parseNumber(range[1]),max=parseNumber(range[2]);
+    if(min!==null&&max!==null&&min<=max)return result(num<min?"low":num>max?"high":"ok");
+  }
+  if(num!==null&&bound&&compatible(bound[3])){
+    const limit=parseNumber(bound[2]),op=bound[1].toLowerCase();
+    if(limit!==null){
+      if(["inferior a","menor que","<"].includes(op))return result(num<limit?"ok":"high");
+      if(["superior a","maior que",">"].includes(op))return result(num>limit?"ok":"low");
+      if(["igual ou superior a","≥"].includes(op))return result(num>=limit?"ok":"low");
+      return result(num<=limit?"ok":"high");
+    }
+  }
+  const tone=entry.tone[name],status=entry.status[name];
+  if(tone)return {value,tone,label:status?STATUS_LABEL[status]:TONE_LABEL[tone]};
+  if(status)return {value,tone:status==="high"||status==="low"?"red":status==="ok"?"green":"gray",label:STATUS_LABEL[status]};
+  return {value,tone:"gray",label:"Revisar"};
 }
