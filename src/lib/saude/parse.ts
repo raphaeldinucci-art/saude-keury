@@ -50,28 +50,46 @@ export function parseText(text: string, markers: Marker[]): ParsedRow[] {
   return rows;
 }
 
-export function parseAutomatic(text: string, markers: Marker[]) {
- const dates=new Set<string>();
+export function parseAutomatic(text:string,markers:Marker[]){
  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- for(const line of lines) if(/\bcoleta\b|\bcoletado\b/.test(norm(line))) for(const d of findDates(line)) dates.add(d);
- if(dates.size!==1) throw new Error("Data de coleta ausente ou ambígua.");
- const values:Record<string,string>=Object.create(null), references:Record<string,string>=Object.create(null);
- const names=["Hemoglobina","Hematócrito","Hemácias","Leucócitos","Plaquetas","VCM","HCM","CHCM","RDW","Creatinina","Ureia","Potássio","Sódio","Glicose","Hemoglobina glicada","Colesterol total","HDL","LDL","Triglicerídeos","Ferritina","Ferro","TSH","T4 livre","TGO","TGP","AST","ALT","GGT","Bilirrubina total","Bilirrubina direta","Bilirrubina indireta","Ácido úrico","Cálcio","Magnésio","Fósforo","Proteína C reativa","PCR","Vitamina D","Vitamina B12","Albumina","Proteínas totais"];
- const candidates=names.map(n=>markers.find(m=>norm(m.n)===norm(n))?.n||n).sort((a,b)=>b.length-a.length);
- const pair=/^\s*[:.]*\s*([<>≤≥]?\s*-?\d+(?:[.,]\d+)*)\s*(mg\/dL|g\/dL|mmol\/L|mEq\/L|ng\/mL|pg\/mL|U\/L|UI\/mL|fL|pg|%|\/mm³|\/µL)?\s+(?:valores? de refer[eê]ncia\s*:?\s*)?((?:\d+(?:[.,]\d+)*\s*(?:a|até|[-–])\s*\d+(?:[.,]\d+)*)|(?:(?:inferior a|superior a|menor que|maior que|até|[<>≤≥])\s*\d+(?:[.,]\d+)*))\s*(?:mg\/dL|g\/dL|mmol\/L|mEq\/L|ng\/mL|pg\/mL|U\/L|UI\/mL|fL|pg|%|\/mm³|\/µL)?\s*$/i;
+ const dates=new Set(lines.filter(l=>/data\s+coleta/i.test(norm(l))).flatMap(findDates));
+ if(dates.size!==1)throw new Error("Data de coleta ausente ou ambígua.");
+ const values:Record<string,string>=Object.create(null),references:Record<string,string>=Object.create(null);
+ const numeric=/^[<>≤≥]?\s*\d+(?:[.,]\d+)*(?:\s*(?:%|[a-zµμ][a-zµμ0-9^²³.,/-]*|\/[a-zµμ]+|10\^\d+\/[a-zµμ]+))?$/i;
+ const ref=/^(?:\d+(?:[.,]\d+)*\s*(?:a|até|[-–])\s*\d+(?:[.,]\d+)*|(?:inferior a|superior a|menor que|maior que|até|[<>≤≥])\s*\d+(?:[.,]\d+)*|100\s*%)/i;
+ const aliases:Record<string,string>={"eritrocitos":"Hemácias","contagem de plaquetas":"Plaquetas","vitamina b-12, dosagem":"Vitamina B12","*egfr":"eGFR","proteina c reativa (pcr)":"Proteína C Reativa (PCR)","triglicerides":"Triglicerídeos"};
+ const add=(label:string,value:string,reference:string)=>{
+  const name=aliases[norm(label)]||label;
+  const key=markers.find(m=>norm(m.n)===norm(name))?.n||name;
+  if(values[key]&&values[key]!==value)return;
+  values[key]=value;references[key]=reference;
+ };
+ let active=false;
  for(let i=0;i<lines.length;i++){
- const line=lines[i];
- const name=candidates.find(n=>norm(line).startsWith(norm(n))&&!/[\p{L}\p{N}]/u.test(line[n.length]||""));
- if(!name)continue;
- let rest=line.slice(name.length).trim(), j=i+1;
- if(!rest||/^[:.]+$/.test(rest)){if(!/^resultado\s*:/i.test(lines[j]||""))continue;rest=lines[j++].replace(/^resultado\s*:/i,"").trim();}
- let m=rest.match(pair);
- if(!m&&/^valores? de refer[eê]ncia\s*:/i.test(lines[j]||""))m=(rest+" "+lines[j]).match(pair);
- if(!m)continue;
- const value=m[1].trim()+(m[2]?" "+m[2]:""), reference=m[3].trim();
- if(values[name]&&(values[name]!==value||references[name]!==reference))throw new Error("Resultados conflitantes no laudo.");
- values[name]=value;references[name]=reference;
+  const l=lines[i], n=norm(l).replace(/\s/g,"");
+  if(n.includes("resultado")&&n.includes("intervalodereferencia")){active=true;continue;}
+  if(/^(assinado|responsavel|hash|data da geracao|a interpretacao|data coleta)/.test(norm(l))){active=false;continue;}
+  if(!active)continue;
+  const p=l.split(/\t+/).map(s=>s.trim()).filter(Boolean);
+  if(p.length<2)continue;
+  const label=p[0];
+  if(!/^[*]?[a-zà-ÿ0-9][a-zà-ÿ0-9 ()*,./%+\-]{1,100}$/i.test(label)||/^(data|resultado|historico|nota|referencia|material|metodo|pagina|pag\.|token|cpf|fap|tabela|fonte)/i.test(norm(label)))continue;
+  if(!numeric.test(p[1]))continue;
+  if(p.length===5&&numeric.test(p[2])&&ref.test(p[3])&&ref.test(p[4])){
+   if(norm(label)!=="leucocitos")add(label+" (%)",p[1],p[3]);
+   add(label,p[2],p[4]);continue;
+  }
+  if(p.length===3&&ref.test(p[2])){add(label,p[1],p[2]);continue;}
+  if(p.length===3&&/vide intervalo|confira na tabela/i.test(p[2])){
+   const refs:string[]=[];
+   for(let j=i+1;j<Math.min(i+15,lines.length);j++){
+    const s=lines[j],t=norm(s);
+    if(/^(historico|assinado|nota|resultado|data|referencia bibliografica)/.test(t))break;
+    if(/(?:inferior a|superior a|igual ou superior a|\d+\s+a\s+\d+|nao apresenta intervalo)/i.test(t)&&!/^[(]/.test(s))refs.push(s);
+   }
+   if(refs.length)add(label,p[1],refs.join("; "));
+  }
  }
- if(!Object.keys(values).length)throw new Error("Resultados e referências não identificados com segurança.");
+ if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
  return {date:[...dates][0]!,values,references};
 }
