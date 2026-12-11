@@ -411,7 +411,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
         <SheetContent side="bottom" className="max-h-[85dvh] overflow-y-auto rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
             <SheetTitle>Exportar comparação em PDF</SheetTitle>
-            <SheetDescription>Selecione até os seis exames mais recentes. O PDF mostra todos os marcadores com os mesmos balões e cores da tela, independentemente dos filtros.</SheetDescription>
+            <SheetDescription>Selecione até os seis exames mais recentes. O PDF compara todos os marcadores em uma tabela compacta, mantendo as cores, independentemente dos filtros.</SheetDescription>
           </SheetHeader>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates)}>Todos disponíveis ({recentDates.length})</Button>
@@ -423,7 +423,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
               <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} onChange={()=>changeReportDates(reportDates.includes(d)?reportDates.filter(x=>x!==d):[...reportDates,d])} />
             </label>)}
           </div>
-          <p className="mt-3 text-xs text-muted-foreground">Um único PDF A4, com todos os resultados e os balões da tela. Gerado no aparelho.</p>
+          <p className="mt-3 text-xs text-muted-foreground">Relatório A4 com o menor número de páginas possível, sem cortar resultados. Gerado no aparelho.</p>
           <Button className="mt-3 w-full rounded-xl" disabled={reportBusy||!reportDates.length} onClick={()=>void exportReport()}>
             <FileText className="size-4" /> {reportBusy?"Gerando PDF…":"Gerar PDF ("+reportDates.length+" exame"+(reportDates.length===1?"":"s")+")"}
           </Button>
