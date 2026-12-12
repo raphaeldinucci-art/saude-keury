@@ -30,7 +30,7 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "revisar", label: "Sem classificação" },
 ];
 const matchFilter = (f: Filter, t: Tone) =>
-  f === "todos" || (f === "interpretacao" && t === "orange") || (f === "prioridade" && t === "red") ||
+  f === "todos" || (f === "interpretacao" && (t === "orange" || t === "gray")) || (f === "prioridade" && t === "red") ||
   (f === "normais" && t === "green") || (f === "revisar" && t === "gray");
 
 const comparisons=[
@@ -493,8 +493,13 @@ function ExamsTab({ data }: { data: SaudeData }) {
   const [category,setCategory]=useState("");
   const categories=[...new Set(displayRows.map(r=>r.group))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const selectedGroup=categories.includes(category)?category:"";
-  const shown = displayRows.filter((r) => (!selectedGroup||r.group===selectedGroup)&&matchFilter(filter, r.cur.tone) &&
+  const filteredRows = filter==="interpretacao" ? displayRows.map(row=>{
+    const results=row.results.filter(item=>matchFilter("interpretacao",item.tone));
+    return {...row,results,cur:results.at(-1)??row.cur};
+  }).filter(row=>row.results.length>0) : displayRows;
+  const shown = filteredRows.filter((r) => (!selectedGroup||r.group===selectedGroup)&&matchFilter(filter, r.cur.tone) &&
     (r.name + " " + r.group).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(nq));
+  const blueCount=shown.reduce((count,row)=>count+row.results.length,0);
   const groups = [...new Set(shown.map((r) => r.group))];
 
   return (
@@ -579,7 +584,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
         <option value="">Todos os grupos</option>
         {categories.map(g=><option key={g} value={g}>{g}</option>)}
       </select>
-      {latestDate && <p className="text-[11px] text-muted-foreground">Status e filtros: último resultado disponível de cada marcador.</p>}
+      {latestDate && <p className="text-[11px] text-muted-foreground">{filter==="interpretacao" ? (blueCount===1?"1 balão azul":blueCount+" balões azuis")+" nas datas selecionadas" : "Status do último resultado disponível de cada marcador."}</p>}
       {shown.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum marcador encontrado.</p>}
       {groups.map((g) => (
         <section key={g}>
@@ -608,7 +613,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </div>
                   {isOpen && (
                     <div className="space-y-2 px-3 pb-3 text-sm">
-                      {r.name === "FAN HEp-2" ? <div className="space-y-2">{fanDates.map(d => <div key={d.date}><p className="text-xs font-medium text-muted-foreground">{formatDate(d.date)}</p>{fanRows.map(part => { const v=part.results.find(x=>x.date===d.date); return v ? <div key={part.name} className="flex justify-between gap-2 border-b py-1 text-xs"><span>{part.name.replace(/^FAN HEp-2 - /i,"")}</span><span className={/^não reagente$/i.test(v.value||"") ? toneText.green : toneText[v.tone]}>{v.value}</span></div> : null; })}</div>)}</div> : <>{r.results.map(item=>{
+                      {r.name === "FAN HEp-2" ? <div className="space-y-2">{r.results.map(d => <div key={d.date}><p className="text-xs font-medium text-muted-foreground">{formatDate(d.date)}</p>{fanRows.map(part => { const v=part.results.find(x=>x.date===d.date); return v ? <div key={part.name} className="flex justify-between gap-2 border-b py-1 text-xs"><span>{part.name.replace(/^FAN HEp-2 - /i,"")}</span><span className={/^não reagente$/i.test(v.value||"") ? toneText.green : toneText[v.tone]}>{v.value}</span></div> : null; })}</div>)}</div> : <>{r.results.map(item=>{
                         const ref=data.history.find(h=>h.date===item.date)?.references?.[r.name]??r.marker?.r;
                         return <div key={item.date} className="rounded-lg bg-muted/40 p-2 text-xs">
                           <p className="font-medium">{formatDate(item.date)} · {item.label}</p>
