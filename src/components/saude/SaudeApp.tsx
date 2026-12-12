@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { classify, hasResult, type Classification } from "@/lib/saude/classify";
-import { applyProfile, countConflicts, mergeData, sortHistory, validateData } from "@/lib/saude/schema";
+import { labKey, groupedData, applyProfile, countConflicts, mergeData, sortHistory, validateData } from "@/lib/saude/schema";
 import { loadData, saveData } from "@/lib/saude/storage";
 import { createExamReport, shareExamReport } from "@/lib/saude/report";
 import { emptyData, type Marker, type SaudeData, type Tone } from "@/lib/saude/types";
@@ -33,6 +33,19 @@ const matchFilter = (f: Filter, t: Tone) =>
   f === "todos" || (f === "alterados" && (t === "orange" || t === "red")) || (f === "prioridade" && t === "red") ||
   (f === "normais" && t === "green") || (f === "revisar" && t === "gray");
 
+const comparisons=[
+  ["compareFree","testosteronalivre","Testosterona livre","ng/dL"],
+  ["compareIron","ferritina","Ferritina","ng/mL"],
+  ["compareLDL","ldl","LDL","mg/dL"],
+  ["compareNonHDL","naohdl","Não HDL","mg/dL"]
+] as const;
+function personalRange(data:SaudeData,name:string){
+  const spec=comparisons.find(x=>x[1]===labKey(name));
+  if(!spec)return null;
+  const range=data.profile[spec[0]];
+  if(!range)return null;
+  return <p className="mt-2 border-t pt-2 text-muted-foreground">Comparação pessoal · {range} {spec[3]}<br/>A cor segue o laudo.</p>
+}
 interface Row { name: string; marker: Marker | undefined; group: string; prev: Classification; cur: Classification }
 
 export function SaudeApp() {
@@ -151,11 +164,15 @@ export function SaudeApp() {
       if(repair){
         if(!existing)throw new Error("Não há resultados salvos para a data deste PDF.");
         let count=0;
-        for(const [n,ref] of Object.entries(parsed.resolved)){
-          if(!hasResult(savedValues[n])||!sameResult(savedValues[n],values[n])||(savedReferences[n]===ref&&JSON.stringify(bySex[n])===JSON.stringify(parsed.bySex[n])))continue;
-          if(parsed.bySex[n])bySex[n]=parsed.bySex[n];
+        for(const [source,ref] of Object.entries(parsed.resolved)){
+          const key=labKey(source);
+          const targets=Object.keys(savedValues).filter(n=>n===source||(["ldl","naohdl"].includes(key)&&labKey(n)===key&&n.toLowerCase().includes("mg/dl")));
+          for(const n of targets){
+          if(!hasResult(savedValues[n])||!sameResult(savedValues[n],values[source])||(savedReferences[n]===ref&&JSON.stringify(bySex[n])===JSON.stringify(parsed.bySex[source])))continue;
+          if(parsed.bySex[source])bySex[n]=parsed.bySex[source];
           savedReferences[n]=ref;
           delete savedTone[n];delete savedStatus[n];count++;
+          }
         }
         if(!count){setNotice({kind:"ok",text:"Nenhuma referência nova para resultados coincidentes."});return;}
         const history=data.history.map(h=>h.date===date?{...h,bySex,references:savedReferences,tone:savedTone,status:savedStatus}:h);
@@ -187,6 +204,7 @@ export function SaudeApp() {
   }
 
   if (!data) return <div className="min-h-dvh bg-background p-6 text-center"><p>{loadError ? "Não foi possível acessar o histórico. Nenhum dado foi alterado." : "Carregando histórico protegido…"}</p>{loadError && <Button onClick={()=>location.reload()} className="mt-4">Tentar novamente</Button>}</div>;
+  const view=groupedData(data);
   const empty = data.history.length === 0 && data.markers.length === 0;
 
   return (
@@ -224,13 +242,13 @@ export function SaudeApp() {
         {empty ? (
           <Onboarding onImport={() => jsonRef.current?.click()} onAdd={() => setAddOpen(true)} />
         ) : tab === "exames" ? (
-          <ExamsTab data={data} />
+          <ExamsTab data={view} />
         ) : tab === "resumo" ? (
-          <SummaryTab data={data} />
+          <SummaryTab data={view} />
         ) : tab === "historico" ? (
-          <HistoryTab data={data} onDelete={(dates) => { const history = data.history.filter(h => !dates.includes(h.date)); return persist({ ...data, history, markers: data.markers.filter(m => history.some(h => Object.prototype.hasOwnProperty.call(h.values,m.n))) }); }} />
+          <HistoryTab data={view} onDelete={(dates) => { const history = data.history.filter(h => !dates.includes(h.date)); return persist({ ...data, history, markers: data.markers.filter(m => history.some(h => Object.prototype.hasOwnProperty.call(h.values,m.n))) }); }} />
         ) : (
-          <CareTab data={data} onExport={exportBackup} onImport={() => jsonRef.current?.click()} onClear={() => setConfirmClear(true)} />
+          <CareTab data={view} onExport={exportBackup} onImport={() => jsonRef.current?.click()} onClear={() => setConfirmClear(true)} />
         )}
       </main>
 
@@ -256,6 +274,11 @@ export function SaudeApp() {
             <p className="text-xs text-muted-foreground">{["Feminino","Masculino"].includes(profileDraft.sex||"")?"Sexo usado nas referências do laudo após salvar o perfil.":"Confirme o sexo para comparar exames com faixas específicas."}</p>
             <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3">{([["age","Idade (anos)",0,130],["height","Altura (cm)",1,280],["weight","Peso (kg)",0.1,700]] as const).map(([k,label,min,max])=><label key={k} className="text-sm">{label}<Input className="mt-1 h-11 min-w-0 text-base" type="number" min={min} max={max} step={k==="age"?1:0.1} value={profileDraft[k]||""} onChange={e=>setProfileDraft({...profileDraft,[k]:e.target.value})}/></label>)}</div>
             <label className="block text-sm">Doenças ou comorbidades<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 text-base" value={profileDraft.clinicalHistory} onChange={e=>setProfileDraft({...profileDraft,clinicalHistory:e.target.value})} placeholder="Informe condições de saúde, se houver."/></label>
+            <details className="rounded-xl border p-3 text-sm">
+              <summary className="cursor-pointer font-medium">Faixas pessoais de comparação</summary>
+              <p className="my-2 text-xs text-muted-foreground">Anotações pessoais. As cores usam o laudo e as metas de colesterol dependem do risco cardiovascular.</p>
+              {comparisons.map(([key,,label,unit])=><label className="mt-2 block" key={key}>{label} ({unit})<Input maxLength={40} className="mt-1" value={profileDraft[key]||""} onChange={e=>setProfileDraft({...profileDraft,[key]:e.target.value})}/></label>)}
+            </details>
             <Button type="submit" disabled={profileBusy} className="h-11 w-full">{profileBusy?"Salvando…":"Salvar perfil"}</Button>
             <Button type="button" variant="outline" disabled={profileBusy} className="h-11 w-full" onClick={async()=>{setProfileBusy(true);try{const r=await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});if(!r.ok)throw Error();location.reload();}catch{setProfileBusy(false);alert("Não foi possível sair. Tente novamente.");}}}>Sair da conta</Button>
           </form>}
@@ -465,7 +488,10 @@ function ExamsTab({ data }: { data: SaudeData }) {
   });
   const displayRows = [...rows.filter(r => !fanRows.includes(r)), ...(fanDates.length ? [{name:"FAN HEp-2", group:"Autoimunidade", marker:undefined, results:fanDates, cur:fanDates[fanDates.length-1]!}] : [])];
   const nq = q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const shown = displayRows.filter((r) => matchFilter(filter, r.cur.tone) &&
+  const [category,setCategory]=useState("");
+  const categories=[...new Set(displayRows.map(r=>r.group))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  const selectedGroup=categories.includes(category)?category:"";
+  const shown = displayRows.filter((r) => (!selectedGroup||r.group===selectedGroup)&&matchFilter(filter, r.cur.tone) &&
     (r.name + " " + r.group).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(nq));
   const groups = [...new Set(shown.map((r) => r.group))];
 
@@ -547,6 +573,10 @@ function ExamsTab({ data }: { data: SaudeData }) {
           </button>
         ))}
       </div>
+      <select aria-label="Filtrar por grupo" value={selectedGroup} onChange={e=>setCategory(e.target.value)} className="my-1 h-10 w-full rounded-xl border bg-background px-3 text-sm">
+        <option value="">Todos os grupos</option>
+        {categories.map(g=><option key={g} value={g}>{g}</option>)}
+      </select>
       {latestDate && <p className="text-[11px] text-muted-foreground">Status e filtros: último resultado disponível de cada marcador.</p>}
       {shown.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum marcador encontrado.</p>}
       {groups.map((g) => (
@@ -576,7 +606,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </div>
                   {isOpen && (
                     <div className="space-y-2 px-3 pb-3 text-sm">
-                      {r.name === "FAN HEp-2" ? <div className="space-y-2">{fanDates.map(d => <div key={d.date}><p className="text-xs font-medium text-muted-foreground">{formatDate(d.date)}</p>{fanRows.map(part => { const v=part.results.find(x=>x.date===d.date); return v ? <div key={part.name} className="flex justify-between gap-2 border-b py-1 text-xs"><span>{part.name.replace(/^FAN HEp-2 - /i,"")}</span><span className={/^não reagente$/i.test(v.value||"") ? toneText.green : toneText[v.tone]}>{v.value}</span></div> : null; })}</div>)}</div> : r.results.map(item=>{
+                      {r.name === "FAN HEp-2" ? <div className="space-y-2">{fanDates.map(d => <div key={d.date}><p className="text-xs font-medium text-muted-foreground">{formatDate(d.date)}</p>{fanRows.map(part => { const v=part.results.find(x=>x.date===d.date); return v ? <div key={part.name} className="flex justify-between gap-2 border-b py-1 text-xs"><span>{part.name.replace(/^FAN HEp-2 - /i,"")}</span><span className={/^não reagente$/i.test(v.value||"") ? toneText.green : toneText[v.tone]}>{v.value}</span></div> : null; })}</div>)}</div> : <>{r.results.map(item=>{
                         const ref=data.history.find(h=>h.date===item.date)?.references?.[r.name]??r.marker?.r;
                         return <div key={item.date} className="rounded-lg bg-muted/40 p-2 text-xs">
                           <p className="font-medium">{formatDate(item.date)} · {item.label}</p>
@@ -584,7 +614,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                           <p className="mt-1">{ref?.replace(/^Contexto: /,"").replace(/^Depende da fase hormonal · /,"Faixas por fase hormonal · ")||"Referência não identificada no laudo"}</p>
                           {ref && /^(vitamina d|tsh|shbg)/i.test(r.name)&&<p>Faixa geral. Condições específicas podem ter outros limites.</p>}
                         </div>;
-                      })}
+                      })}{personalRange(data,r.name)}</>}
                       <p><span className="text-muted-foreground">Orientação: </span>{examGuidance(r.name, r.cur, r.marker?.guidance)}</p>
                     </div>
                   )}

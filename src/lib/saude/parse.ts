@@ -297,8 +297,10 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
  const targets=rows.filter(l=>/^\|\s*risco\s/i.test(l)&&/inferior a/i.test(l));
  const compact=rows.map(fold).join(" ");
  for(const name of Object.keys(values)){
-   const id=k(name);
-   const idx=rows.findIndex(l=>k(l).startsWith(id)&&/[\d<>]/.test(l.slice(name.length)));
+   const short=name.replace(/\s*\((?:ng\/(?:dl|ml)|[µμu]mol\/l|mg\/dl)\)$/i,"");
+   const id=k(short);
+   const rowId=/^(ldl|naohdl|hdl|vldl)$/.test(id)?"colesterol"+id:id;
+   const idx=rows.findIndex(l=>k(l).startsWith(rowId)&&/[\d<>]/.test(l.slice(short.length)));
    const block:string[]=[];
    if(idx>=0)for(const l of rows.slice(idx+1,idx+65)){
      if(/^(?:data (?:da|de) coleta|anteriores|exame liberado|nota:|bibliografia|_{3,}|estagio de tanner)/.test(fold(l)))break;
@@ -307,6 +309,11 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
    }
    const select=(pattern:RegExp,source=block)=>unique(source.map(l=>{const hit=fold(l).match(pattern);return hit?.[1]?strip(l.slice(-hit[1].length)):"";}));
    let picked="";
+   if(id==="t4livre"&&years>=18)picked=select(/^adultos?\s*:\s*(.+)$/);
+   if(id==="homocisteina"&&idx>=0){
+     const rowsNear=rows.slice(idx+1,idx+7).map(l=>l.replace(/^v\.?r\.?\s*:\s*/i,""));
+     if(!block.some(l=>/^mulheres/.test(fold(l)))&&rowsNear.some(l=>/^homens/.test(fold(l))))block.push(...rowsNear.filter(l=>/^(mulheres|homens)\s*:/.test(fold(l))));
+   }
    if(years>20&&lipidStart>=0&&/^(colesterolhdl|colesteroltotal)$/.test(id)){
      const section=rows.slice(lipidStart+1,lipidStart+8);
      const end=section.findIndex(l=>/^para /.test(fold(l)));
@@ -326,8 +333,8 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
      }));
    }
    let reason="";
-   if(/^(colesterolldl|colesterolnaohdl)$/.test(id)&&targets.length&&compact.includes("risco cardio")){
-     const col=id==="colesterolldl"?1:2;
+   if(/^(colesterolldl|colesterolnaohdl)$/.test(rowId)&&targets.length&&compact.includes("risco cardio")){
+     const col=rowId==="colesterolldl"?1:2;
      const goals=targets.map(l=>l.split("|").map(clean).filter(Boolean)).filter(r=>r.length===3);
      if(goals.length)reason="Meta por risco cardiovascular · "+goals.map(r=>r[0].replace(/intermediadio/i,"intermediário")+" "+r[col]).join(" · ");
    }
@@ -368,6 +375,23 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
          return unique(hits);
        };
        f=byAge("feminino");m=byAge("masculino");
+     }
+     if(id==="ferritina"){
+       const header=block.map(fold).find(l=>/^idade (homem mulher|mulher homem)$/.test(l));
+       const adultLine=block.find(l=>/^adultos?[. ]*:/i.test(l));
+       const columns=adultLine?.match(/^adultos?[. ]*:\s*([\d.,]+ a [\d.,]+)\s+([\d.,]+ a [\d.,]+)\s*(ng\/ml)$/i);
+       if(header&&columns){
+         const maleFirst=header.endsWith("mulher");
+         f=columns[maleFirst?2:1]+" "+columns[3];
+         m=columns[maleFirst?1:2]+" "+columns[3];
+       }
+     }
+     if(id==="testosteronalivre"){
+       const ageRange=(label:string)=>unique(block.map(l=>{
+         const hit=l.match(/^(\w+)\s+saud[aá]veis\s*\((\d+) a (\d+) anos\)\s*:\s*(.+)$/i);
+         return hit&&fold(hit[1])===label&&years>=Number(hit[2])&&years<=Number(hit[3])&&simple.test(fold(hit[4]))?hit[4]:"";
+       }));
+       f=ageRange("mulheres");m=ageRange("homens");
      }
      if(f&&m){
        bySex[name]={Feminino:f,Masculino:m};

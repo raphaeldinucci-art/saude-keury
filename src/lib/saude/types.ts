@@ -16,7 +16,7 @@ export interface HistoryEntry {
 }
 export interface SaudeData {
   schema: "saude-local-v1";
-  profile: { name: string; clinicalHistory: string; sex?: string; height?: string; weight?: string; age?: string };
+  profile: { name: string; clinicalHistory: string; sex?: string; height?: string; weight?: string; age?: string; compareFree?:string; compareIron?:string; compareLDL?:string; compareNonHDL?:string };
   markers: Marker[];
   history: HistoryEntry[];
 }

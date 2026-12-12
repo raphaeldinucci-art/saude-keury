@@ -93,7 +93,7 @@ export function validateData(input: unknown): ValidationResult {
     ok: true,
     data: {
       schema: "saude-local-v1",
-      profile: { name: prof["name"] ?? "", clinicalHistory: prof["clinicalHistory"] ?? "", ...Object.fromEntries(["sex","height","weight","age"].filter(k=>typeof prof[k]==="string").map(k=>[k,prof[k]])) },
+      profile: { name: prof["name"] ?? "", clinicalHistory: prof["clinicalHistory"] ?? "", ...Object.fromEntries(["sex","height","weight","age","compareFree","compareIron","compareLDL","compareNonHDL"].filter(k=>typeof prof[k]==="string").map(k=>[k,prof[k]])) },
       markers,
       history: sortHistory(history),
     },
@@ -161,4 +161,67 @@ export function applyProfile(data:SaudeData):SaudeData {
     }
     return {...h,references,tone,status};
   })};
+}
+
+export function labKey(name:string){
+  const n=name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
+    .replace(/\s*\((?:mg\/dl|ng\/(?:dl|ml)|[µμu]mol\/l|u\/l|pg\/ml|nmol\/l|mui\/ml|[µμu]ui\/ml|%)\)$/,"").replace(/[^a-z0-9]/g,"");
+  const aliases:Record<string,string>={
+    colesterolldl:"ldl",colesterolnaohdl:"naohdl",colesterolhdl:"hdl",colesterolvldl:"vldl",
+    transaminaseoxalaceticaast:"asttgo",tgoast:"asttgo",transaminasepiruvicaalt:"alttgp",tgpalt:"alttgp",
+    gamaglutamiltransferase:"gamagt",gamaglutamiltransferasegamagt:"gamagt",creatinofosfoquinase:"ckcpk",
+    hemoglobinaglicadaa1c:"hba1c",estradiole2:"estradiol",hormoniofoliculoestimulantefsh:"fsh",hormonioluteinizantelh:"lh",
+  };
+  return Object.hasOwn(aliases,n)?aliases[n]:n;
+}
+
+export function labGroup(name:string,fallback:string){
+  const n=labKey(name);
+  const groups:[RegExp,string][]=[
+    [/^(asttgo|alttgp|gamagt|tgo|tgp|ggt|ast|alt|fosfatasealcalina)$/,"Fígado · Enzimas"],
+    [/^(bilirrubina|albuminaserica)/,"Fígado · Bilirrubinas e proteínas"],
+    [/^(creatinina|ureia|egfr|tfg|taxadefiltracao|acidourico|cistatinac|microalbuminuria)/,"Rins · Função renal"],
+    [/^(hdl|ldl|vldl|naohdl|colesterol|triglicer|homocisteina|apolipoproteina|lipoproteina)/,"Cardiovascular · Lipídios e homocisteína"],
+    [/^(t[34]livre|tsh|antitpo|tireoglobulina)/,"Tireoide"],
+    [/^(testosterona|estradiol|shbg|dht|lh$|fsh$|progesterona|prolactina)/,"Hormônios sexuais"],
+    [/^(acth|adrenocortico|igf|cortisol|pth)/,"Outros hormônios"],
+    [/^(ferro|ferritina|saturacaodatransferrina|transferrina)/,"Ferro e reservas"],
+    [/^(vitamina|calcio|zinco|cobre|selenio|acidofolico|magnesio)/,"Vitaminas e minerais"],
+    [/^(amilase|lipase)/,"Pâncreas · Enzimas"],
+    [/^(ckcpk|cpk|ck)$/,"Músculos · Enzimas"],
+    [/^(chumbo|mercurio|aluminio)/,"Metais"],
+    [/^(complementoc|fanhep)/,"Imunidade e autoimunidade"],
+    [/^fibrinogenio/,"Coagulação"],
+    [/^(hba1c|glic|frutosamina|insulina)/,"Glicemia e insulina"],
+    [/^ca125/,"Marcadores tumorais"]
+  ];
+  return groups.find(([test])=>test.test(n))?.[1]|| (fallback==="Sangue"?"Hemograma":fallback||"Outros");
+}
+
+// A display projection only. The backing history keeps every original key.
+export function groupedData(data:SaudeData):SaudeData{
+  const markers=data.markers.map(m=>({...m,g:labGroup(m.n,m.g)}));
+  const history=data.history.map(h=>{
+    const copy={...h,values:{...h.values},references:{...h.references},status:{...h.status},tone:{...h.tone},bySex:{...h.bySex}};
+    const seen=new Map<string,string>();
+    for(const name of Object.keys(h.values).sort((a,b)=>Number(b.includes("/"))-Number(a.includes("/")))){
+      const key=labKey(name);
+      if(!/^(ldl|naohdl|hdl|vldl|asttgo|alttgp|gamagt|ckcpk|hba1c|estradiol|lh|fsh)$/.test(key))continue;
+      const first=seen.get(key);
+      if(!first){seen.set(key,name);continue;}
+      if(h.values[name]!==h.values[first]||name.includes("/")&&first.includes("/"))continue;
+      const ref=h.references?.[name];
+      const expected=/^(ldl|naohdl|hdl|vldl)$/.test(key)?"mg/dl":key==="hba1c"?"%":key==="estradiol"?"pg/ml":/^(lh|fsh)$/.test(key)?"mui/ml":"u/l";
+      if(first.includes("/")&&!first.toLowerCase().includes(expected))continue;
+      if(ref&&ref.includes("/")&&!ref.toLowerCase().replace(/miu/g,"mui").includes(expected))continue;
+      if(ref&&(!copy.references[first]||ref.startsWith("Contexto: ")||h.bySex?.[name])){
+        copy.references[first]=ref;
+        if(h.bySex?.[name])copy.bySex[first]=h.bySex[name];
+        delete copy.status[first];delete copy.tone[first];
+      }
+      delete copy.values[name];
+    }
+    return copy;
+  });
+  return {...data,history,markers:markers.filter(m=>history.some(h=>Object.hasOwn(h.values,m.n)))};
 }

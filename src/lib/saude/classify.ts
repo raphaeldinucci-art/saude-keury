@@ -71,6 +71,8 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
     }
   }
   if(reference.startsWith("Contexto: "))return {value,tone:"gray",label:reference.slice(10).split(" · ")[0]};
+  if(/^(?:colesterol)?(?:nao)?ldl(?:mgdl)?$/.test(key(name))&&/risco|intermedi|baixo.*alto/i.test(reference))
+    return {value,tone:"gray",label:"Meta por risco cardiovascular"};
   const split=/^(-?\d+(?:[.,]\d+)*)(?:\s*(.*))?$/;
   const v=value.trim().match(split);
   const range=reference.match(/^(-?\d+(?:[.,]\d+)*)\s*(?:-|–|—|a|até)\s*(-?\d+(?:[.,]\d+)*)\s*(.*)$/i);
@@ -100,6 +102,7 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
   }
   const tone=entry.tone[name]&&entry.tone[name]!=="gray"?entry.tone[name]:equivalent?entry.tone[equivalent]:entry.tone[name],status=equivalent&&(!entry.tone[name]||entry.tone[name]==="gray")?entry.status[equivalent]:entry.status[name];
   if(tone&&tone!=="gray")return {value,tone,label:status?STATUS_LABEL[status]:TONE_LABEL[tone]};
+  if(status==="missing")return {value,tone:"gray",label:"Referência não identificada"};
   if(status)return {value,tone:status==="high"||status==="low"?"red":status==="ok"?"green":"gray",label:STATUS_LABEL[status]};
   return {value,tone:"gray",label:"Revisar"};
 }
