@@ -142,7 +142,7 @@ export function SaudeApp() {
         const clean=(x:string)=>x.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
         if(clean(a)===clean(b))return true;
         const parse=(x:string)=>{const m=clean(x).match(/^([<>≤≥]?)\s*(\d+(?:[.,]\d+)?)\s*(.*)$/);return m?[m[1],Number(m[2].replace(",",".")),m[3]]:null;};
-        const x=parse(a),y=parse(b);return !!x&&!!y&&x[0]===y[0]&&x[1]===y[1]&&x[2]===y[2];
+        const x=parse(a),y=parse(b);return !!x&&!!y&&x[0]===y[0]&&x[1]===y[1]&&(x[2]===y[2]||!x[2]||!y[2]);
       };
       let added=0,conflicts=0,updated=0;
       for(const [n,v] of Object.entries(values)){
@@ -151,9 +151,9 @@ export function SaudeApp() {
         if(hasResult(old)&&!sameResult(old,v)){conflicts++;continue;}
         // Fill missing references, but never replace references used by earlier exams.
         const refConflict=!!(m?.r&&ref&&m.r!==ref);
-        if(refConflict && data.history.some(h=>h.date!==date&&hasResult(h.values[n]))){conflicts++;continue;}
+        const historicalRef=refConflict && data.history.some(h=>h.date!==date&&hasResult(h.values[n]));
         if(!m)markers.push({g:groups[n]||"Outros",n,r:ref});
-        else if(ref&&(!m.r||refConflict)){m.r=ref;updated++;}
+        else if(ref&&(!m.r||(refConflict&&!historicalRef))){m.r=ref;updated++;}
         if(m&&groups[n]&&m.g==="Outros"){m.g=groups[n];updated++;}
         if(!hasResult(old)){savedValues[n]=v;added++;}
         if(statuses[n]&&savedStatus[n]!==statuses[n]){savedStatus[n]=statuses[n];updated++;}
