@@ -137,6 +137,7 @@ export function SaudeApp() {
       const {date,values,references,groups,statuses,tones}=parsed;
       const existing=data.history.find(h=>h.date===date);
       const markers=data.markers.map(m=>({...m}));
+      const savedReferences={...existing?.references};
       const savedValues={...existing?.values},savedStatus={...existing?.status},savedTone={...existing?.tone};
       const sameResult=(a:string,b:string)=>{
         const clean=(x:string)=>x.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
@@ -151,6 +152,7 @@ export function SaudeApp() {
         if(hasResult(old)&&!sameResult(old,v)){conflicts++;continue;}
         // Fill missing references, but never replace references used by earlier exams.
         const refConflict=!!(m?.r&&ref&&m.r!==ref);
+        if(ref && savedReferences[n]!==ref){savedReferences[n]=ref;updated++;}
         const historicalRef=refConflict && data.history.some(h=>h.date!==date&&hasResult(h.values[n]));
         if(!m)markers.push({g:groups[n]||"Outros",n,r:ref});
         else if(ref&&(!m.r||(refConflict&&!historicalRef))){m.r=ref;updated++;}
@@ -161,7 +163,7 @@ export function SaudeApp() {
       }
       if(!added&&!updated){setNotice({kind:conflicts?"error":"ok",text:conflicts?"Não foi possível confirmar todos os resultados automaticamente. Histórico preservado.":"Nenhum resultado novo nesta data. Histórico mantido."});return;}
       const history=data.history.filter(h=>h.date!==date);
-      history.push({date,values:savedValues,status:savedStatus,tone:savedTone});
+      history.push({date,values:savedValues,references:savedReferences,status:savedStatus,tone:savedTone});
       if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`${added} resultados novos adicionados. ${conflicts?"Alguns resultados não puderam ser confirmados automaticamente.":"Resultados anteriores preservados."}`});}
 
     } catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Falha na leitura do PDF."});}
