@@ -409,8 +409,18 @@ function ExamsTab({ data }: { data: SaudeData }) {
     });
   }, [data, selectedDates, latestDate]);
 
+  const fanRows = rows.filter(r => /^FAN HEp-2 - /i.test(r.name));
+  const fanDates = selectedDates.flatMap(date => {
+    const parts = fanRows.flatMap(r => r.results.filter(v => v.date === date));
+    if (!parts.length) return [];
+    const negative = parts.every(v => /^não reagente$/i.test(v.value?.trim() || ""));
+    const positive = parts.some(v => /^reagente$/i.test(v.value?.trim() || ""));
+    const tone = positive ? "red" as const : negative && parts.length === 6 ? "green" as const : "gray" as const;
+    return [{...parts[0], date, tone, label: tone === "green" ? "Normal" : tone === "red" ? "Alterado" : "Revisar", value: tone === "green" ? "Não reagente" : positive ? "Reagente" : "Ver componentes"}];
+  });
+  const displayRows = [...rows.filter(r => !fanRows.includes(r)), ...(fanDates.length ? [{name:"FAN HEp-2", group:"Autoimunidade", marker:undefined, results:fanDates, cur:fanDates[fanDates.length-1]!}] : [])];
   const nq = q.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const shown = rows.filter((r) => matchFilter(filter, r.cur.tone) &&
+  const shown = displayRows.filter((r) => matchFilter(filter, r.cur.tone) &&
     (r.name + " " + r.group).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes(nq));
   const groups = [...new Set(shown.map((r) => r.group))];
 
@@ -521,7 +531,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </div>
                   {isOpen && (
                     <div className="space-y-2 px-3 pb-3 text-sm">
-                      <p><span className="text-muted-foreground">Referência: </span>{r.marker?.r || "Não informada"}</p>
+                      {r.name === "FAN HEp-2" ? <div className="space-y-2">{fanDates.map(d => <div key={d.date}><p className="text-xs font-medium text-muted-foreground">{formatDate(d.date)}</p>{fanRows.map(part => { const v=part.results.find(x=>x.date===d.date); return v ? <div key={part.name} className="flex justify-between gap-2 border-b py-1 text-xs"><span>{part.name.replace(/^FAN HEp-2 - /i,"")}</span><span className={/^não reagente$/i.test(v.value||"") ? toneText.green : toneText[v.tone]}>{v.value}</span></div> : null; })}</div>)}</div> : <p><span className="text-muted-foreground">Referência: </span>{r.marker?.r || "Não informada"}</p>}
                       <p><span className="text-muted-foreground">Orientação: </span>{examGuidance(r.name, r.cur, r.marker?.guidance)}</p>
                     </div>
                   )}
