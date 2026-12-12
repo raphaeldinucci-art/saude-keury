@@ -342,7 +342,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
   const [reportDates,setReportDates]=useState<string[]>([]);
   const [reportError,setReportError]=useState("");
   const [reportBusy,setReportBusy]=useState(false);
-  const recentDates=dates.slice(-6);
+  const recentDates=dates;
   const [reportFile,setReportFile]=useState<File|null>(null);
   const [reportUrl,setReportUrl]=useState("");
   useEffect(()=>{
@@ -352,12 +352,13 @@ function ExamsTab({ data }: { data: SaudeData }) {
     return ()=>URL.revokeObjectURL(url);
   },[reportFile]);
   function openReport(){
-    setReportDates(recentDates);
+    setReportDates(recentDates.slice(-4));
     setReportFile(null);
     setReportError("");
     setReportOpen(true);
   }
   function changeReportDates(dates:string[]){
+    if(dates.length>4){setReportError("Selecione no máximo quatro exames por PDF.");return;}
     setReportDates(dates);
     setReportFile(null);
     setReportError("");
@@ -466,16 +467,16 @@ function ExamsTab({ data }: { data: SaudeData }) {
         <SheetContent side="bottom" className="max-h-[85dvh] w-full max-w-lg mx-auto overflow-y-auto overscroll-contain rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
             <SheetTitle>Exportar comparação em PDF</SheetTitle>
-            <SheetDescription>Selecione até os seis exames mais recentes. O PDF compara todos os marcadores em uma tabela compacta, mantendo as cores, independentemente dos filtros.</SheetDescription>
+            <SheetDescription>Selecione até quatro exames por PDF. O PDF compara todos os marcadores em uma tabela compacta, mantendo as cores, independentemente dos filtros.</SheetDescription>
           </SheetHeader>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates)}>Todos disponíveis ({recentDates.length})</Button>
+            <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates.slice(-4))}>4 mais recentes</Button>
             {recentDates.length>2 && <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates.slice(-2))}>2 mais recentes</Button>}
           </div>
           <div className="mt-3 space-y-1">
             {[...recentDates].reverse().map(d=><label key={d} className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm">
               <span>{formatDate(d)}</span>
-              <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} onChange={()=>changeReportDates(reportDates.includes(d)?reportDates.filter(x=>x!==d):[...reportDates,d])} />
+              <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} disabled={!reportDates.includes(d)&&reportDates.length>=4} onChange={()=>changeReportDates(reportDates.includes(d)?reportDates.filter(x=>x!==d):[...reportDates,d])} />
             </label>)}
           </div>
           <p className="mt-3 text-xs text-muted-foreground">Relatório A4 com o menor número de páginas possível, sem cortar resultados. Gerado no aparelho.</p>
