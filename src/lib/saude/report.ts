@@ -18,7 +18,7 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
   if(!dates.length)throw Error("Selecione ao menos um exame.");
   const entries=dates.map(d=>data.history.find(h=>h.date===d));const markers=new Map(data.markers.map(m=>[m.n,m]));const names=new Set(data.markers.map(m=>m.n));
   for(const e of entries)if(e)for(const n of Object.keys(e.values))names.add(n);
-  const rows=[...names].map(name=>({name,group:markers.get(name)?.g||"Outros",values:entries.map(e=>classify(markers.get(name),name,e))}));
+  const rows=[...names].map(name=>({name,group:markers.get(name)?.g||"Outros",values:entries.map(e=>classify(markers.get(name),name,e))})).filter(r=>r.values.some(v=>v.value!==undefined));
   if(!rows.some(r=>r.values.some(v=>v.value!==undefined)))throw Error("Os exames selecionados não têm resultados.");
   const ordered=[...new Set(rows.map(r=>r.group))].flatMap(g=>rows.filter(r=>r.group===g));
   const canvas=document.createElement("canvas");canvas.width=1;canvas.height=1;let ctx=canvas.getContext("2d")!;if(!ctx)throw Error("Não foi possível gerar o PDF.");

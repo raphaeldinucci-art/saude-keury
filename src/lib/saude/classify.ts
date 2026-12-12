@@ -44,9 +44,11 @@ export interface Classification {
   label: string;
 }
 
+export const hasResult=(value:string|undefined):value is string=>typeof value==="string" && !!value.trim() && !/^(?:[-–—]+|n\/?a|ausente|não informado|não realizada?|não realizado|não coletado|pendente|aguardando resultado|sem resultado)$/i.test(value.trim());
+
 export function classify(marker: Marker | undefined, name: string, entry: HistoryEntry | undefined): Classification {
   const value = entry?.values[name];
-  if (!entry || value === undefined || value.trim() === "") return { value: undefined, tone: "gray", label: "Ausente" };
+  if (!entry || !hasResult(value)) return { value: undefined, tone: "gray", label: "Ausente" };
   const reference=marker?.r?.trim()||"";
   const split=/^(-?\d+(?:[.,]\d+)*)(?:\s*(.*))?$/;
   const v=value.trim().match(split);

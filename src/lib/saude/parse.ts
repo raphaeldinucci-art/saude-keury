@@ -1,4 +1,4 @@
-import type { Marker } from "./types";
+import type { Marker, Status, Tone } from "./types";
 
 export interface ParsedRow {
   name: string;
@@ -55,6 +55,7 @@ export function parseAutomatic(text:string,markers:Marker[]){
  const dates=new Set(lines.filter(l=>/data\s+coleta/i.test(norm(l))).flatMap(findDates));
  if(dates.size!==1)throw new Error("Data de coleta ausente ou ambígua.");
  const values:Record<string,string>=Object.create(null),references:Record<string,string>=Object.create(null);
+ const groups:Record<string,string>=Object.create(null),statuses:Record<string,Status>=Object.create(null),tones:Record<string,Tone>=Object.create(null);
  const numeric=/^[<>≤≥]?\s*\d+(?:[.,]\d+)*(?:\s*(?:%|[a-zµμ][a-zµμ0-9^²³.,/-]*|\/[a-zµμ]+|10\^\d+\/[a-zµμ]+))?$/i;
  const ref=/^(?:\d+(?:[.,]\d+)*\s*(?:a|até|[-–])\s*\d+(?:[.,]\d+)*|(?:inferior a|superior a|menor que|maior que|até|[<>≤≥])\s*\d+(?:[.,]\d+)*|100\s*%)/i;
  const aliases:Record<string,string>={"eritrocitos":"Hemácias","contagem de plaquetas":"Plaquetas","vitamina b-12, dosagem":"Vitamina B12","*egfr":"eGFR","proteina c reativa (pcr)":"Proteína C Reativa (PCR)","triglicerides":"Triglicerídeos"};
@@ -64,15 +65,66 @@ export function parseAutomatic(text:string,markers:Marker[]){
   if(values[key]&&values[key]!==value)return;
   values[key]=value;references[key]=reference;
  };
+
+ // Serology has a named test above generic "Resultado" and "Índice" rows.
+ // Match only explicit test headings, not conclusions, notes or pending tests.
+ const serologyName=(label:string):string|undefined=>{
+   const t=norm(label).trim();
+   if(/^hbsag(?:\s*[-–]|\s*$)/.test(t))return "HBsAg";
+   if(/^anti-hbs(?:\s*[-–]|\s*$)/.test(t))return "Anti-HBs";
+   if(/^anti-hbc\s+total(?:\s*\(|\s*$)/.test(t))return "Anti-HBc Total (IgM+IgG)";
+   if(/^(?:anticorpos\s+)?anti-hbc\s+igm(?:\s*$|\s*[-–])/.test(t))return "Anti-HBc IgM";
+   if(/^(?:hepatite\s+c\s*[-–]\s*)?anti-hcv(?:\s*$|\s*[-–])/.test(t))return "Anti-HCV";
+ };
+ const specialKey=(name:string)=>markers.find(m=>serologyName(m.n)===name)?.n||name;
+ function addSerology(name:string,value:string,reference:string,status?:Status,tone?:Tone){
+   const key=specialKey(name);values[key]=value;references[key]=reference;groups[key]="Sorologia";
+   if(status)statuses[key]=status;if(tone)tones[key]=tone;
+ }
+ let current:string|undefined, table=false, qualitative:string|undefined, index:string|undefined, referenceLines:string[]=[];
+ function flush(){
+   if(current && current!=="Anti-HBs" && qualitative){
+     const reference=referenceLines.join(" ");
+     // Use the laboratory's explicit non-reactive/reactive reference, not an assumed cutoff.
+     const cutoff=reference.match(/nao reagente:\s*(?:indice\s*)?inferior a\s*(\d+(?:[.,]\d+)*)/i);
+     const confirmed=!!cutoff && /reagente:\s*(?:indice\s*)?superior ou igual a/i.test(reference);
+     addSerology(current,qualitative+(index?" (índice "+index+")":""),confirmed?"Não reagente: índice inferior a "+cutoff![1]+"; reagente: índice superior ou igual a "+cutoff![1]:"",confirmed&&qualitative==="Não reagente"?"ok":undefined,confirmed&&qualitative==="Não reagente"?"green":undefined);
+   }
+   current=undefined;table=false;qualitative=undefined;index=undefined;referenceLines=[];
+ }
+ for(let i=0;i<lines.length;i++){
+   const line=lines[i], t=norm(line), compact=t.replace(/\s/g,"");
+   const cells=line.split(/\t+/).map(s=>s.trim()).filter(Boolean);
+   if(/^(data coleta|assinado|responsavel|hash|data da geracao|a interpretacao|os seguintes resultados|local de execucao|conclusao|nota:)/.test(t)){flush();continue;}
+   if(compact.includes("resultado")&&compact.includes("intervalodereferencia")){if(current)table=true;continue;}
+   const name=serologyName(cells[0]||"");
+   if(name && (cells.length===1 || name==="Anti-HBs"&&cells.length>=2)){
+     flush();current=name;
+     if(name==="Anti-HBs"&&cells.length>=2&&numeric.test(cells[1])&&/confira na tabela|vide intervalo/i.test(cells[2]||"")){
+       const next=lines.slice(i+1,i+12).map(norm);
+       const hi=next.map(s=>s.match(/^superior ou igual a\s*(\d+(?:[.,]\d+)*)\s*(mui\/ml)\s*:/i)).find(Boolean);
+       const lo=next.map(s=>s.match(/^inferior a\s*(\d+(?:[.,]\d+)*)\s*(mui\/ml)\s*:/i)).find(Boolean);
+       if(hi&&lo&&hi[1]===lo[1])addSerology(name,cells[1].replace(/\s+/g," "),"≥ "+hi[1]+" mUI/mL");
+       else addSerology(name,cells[1].replace(/\s+/g," "),"");
+     }
+     continue;
+   }
+   if(!current||!table)continue;
+   if(/^resultado$/i.test(cells[0]||"")&&/^(?:nao reagente|reagente|indeterminado|inconclusivo)$/i.test(norm(cells[1]||"")))qualitative=norm(cells[1])==="nao reagente"?"Não reagente":cells[1];
+   if(/^indice$/i.test(norm(cells[0]||""))&&/^\d+(?:[.,]\d+)*$/.test(cells[1]||""))index=cells[1];
+   if(/(?:nao reagente:|reagente:)/.test(t))referenceLines.push(t);
+ }
+ flush();
  let active=false;
  for(let i=0;i<lines.length;i++){
   const l=lines[i], n=norm(l).replace(/\s/g,"");
   if(n.includes("resultado")&&n.includes("intervalodereferencia")){active=true;continue;}
-  if(/^(assinado|responsavel|hash|data da geracao|a interpretacao|data coleta)/.test(norm(l))){active=false;continue;}
+  if(/^(assinado|responsavel|hash|data da geracao|a interpretacao|data coleta|conclusao|os seguintes resultados|local de execucao|nota:)/.test(norm(l))){active=false;continue;}
   if(!active)continue;
   const p=l.split(/\t+/).map(s=>s.trim()).filter(Boolean);
   if(p.length<2)continue;
   const label=p[0];
+  if(serologyName(label)||/^indice$/i.test(norm(label)))continue;
   if(!/^[*]?[a-zà-ÿ0-9][a-zà-ÿ0-9 ()*,./%+\-]{1,100}$/i.test(label)||/^(data|resultado|historico|nota|referencia|material|metodo|pagina|pag\.|token|cpf|fap|tabela|fonte)/i.test(norm(label)))continue;
   if(!numeric.test(p[1]))continue;
   if(p.length===5&&numeric.test(p[2])&&ref.test(p[3])&&ref.test(p[4])){
@@ -91,5 +143,5 @@ export function parseAutomatic(text:string,markers:Marker[]){
   }
  }
  if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
- return {date:[...dates][0]!,values,references};
+ return {date:[...dates][0]!,values,references,groups,statuses,tones};
 }

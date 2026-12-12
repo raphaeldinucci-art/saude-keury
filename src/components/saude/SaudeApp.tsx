@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { classify, type Classification } from "@/lib/saude/classify";
+import { classify, hasResult, type Classification } from "@/lib/saude/classify";
 import { countConflicts, mergeData, sortHistory, validateData } from "@/lib/saude/schema";
 import { loadData, saveData } from "@/lib/saude/storage";
 import { createExamReport, shareExamReport } from "@/lib/saude/report";
@@ -123,15 +123,30 @@ export function SaudeApp() {
     if (!data || saving.current) return;
     setNotice({kind:"ok",text:"Lendo PDF automaticamente…"});
     try {
-      const {date,values,references}=parseAutomatic(await extractPdfText(file),data.markers);
+      const {date,values,references,groups,statuses,tones}=parseAutomatic(await extractPdfText(file),data.markers);
       const existing=data.history.find(h=>h.date===date);
-      for(const n of Object.keys(values)) if(existing && Object.prototype.hasOwnProperty.call(existing.values,n) && existing.values[n].trim() && existing.values[n].trim()!=="—") {delete values[n];delete references[n];}
-      if(!Object.keys(values).length){setNotice({kind:"ok",text:"Nenhum resultado novo nesta data. Histórico mantido."});return;}
       const markers=data.markers.map(m=>({...m}));
-      for(const n of Object.keys(values)) {const m=markers.find(x=>x.n===n);if(m && m.r && m.r!==references[n]) throw new Error("Referência diferente da cadastrada; importação interrompida para preservar comparações.");if(m)m.r=references[n];else markers.push({g:"Outros",n,r:references[n]});}
+      const savedValues={...existing?.values},savedStatus={...existing?.status},savedTone={...existing?.tone};
+      let added=0,conflicts=0,updated=0;
+      for(const [n,v] of Object.entries(values)){
+        if(!hasResult(v))continue;
+        const m=markers.find(x=>x.n===n),old=savedValues[n],ref=references[n]||"";
+        if(hasResult(old)&&old.replace(/\s+/g," ")!==v.replace(/\s+/g," ")){conflicts++;continue;}
+        // Fill missing references, but never replace references used by earlier exams.
+        const refConflict=!!(m?.r&&ref&&m.r!==ref);
+        if(refConflict && (!groups[n]||data.history.some(h=>h.date!==date&&hasResult(h.values[n])))){conflicts++;continue;}
+        if(!m)markers.push({g:groups[n]||"Outros",n,r:ref});
+        else if(ref&&(!m.r||refConflict)){m.r=ref;updated++;}
+        if(m&&groups[n]&&m.g==="Outros"){m.g=groups[n];updated++;}
+        if(!hasResult(old)){savedValues[n]=v;added++;}
+        if(statuses[n]&&savedStatus[n]!==statuses[n]){savedStatus[n]=statuses[n];updated++;}
+        if(tones[n]&&savedTone[n]!==tones[n]){savedTone[n]=tones[n];updated++;}
+      }
+      if(!added&&!updated){setNotice({kind:conflicts?"error":"ok",text:conflicts?"Resultados já cadastrados com divergências. Nenhum dado foi sobrescrito.":"Nenhum resultado novo nesta data. Histórico mantido."});return;}
       const history=data.history.filter(h=>h.date!==date);
-      history.push({date,values:{...existing?.values,...values},status:{...existing?.status},tone:{...existing?.tone}});
-      if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`${Object.keys(values).length} resultados novos adicionados à data do exame. Resultados anteriores preservados.`});}
+      history.push({date,values:savedValues,status:savedStatus,tone:savedTone});
+      if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:conflicts?"error":"ok",text:`${added} resultados novos adicionados. ${conflicts?conflicts+" divergência(s) preservada(s) para revisão.":"Resultados anteriores preservados."}`});}
+
     } catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Falha na leitura do PDF."});}
   }
 
@@ -367,7 +382,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
   const [filter, setFilter] = useState<Filter>("todos");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<string | null>(null);
-  const minimum = Math.min(2, dates.length);
+  const minimum = Math.min(1, dates.length);
   const selectedDates = useMemo(() => {
     const valid = selection === null ? dates : dates.filter((d) => selection.includes(d));
     return valid.length >= minimum ? valid : dates;
@@ -384,13 +399,13 @@ function ExamsTab({ data }: { data: SaudeData }) {
   const rows = useMemo(() => {
     const byDate = new Map(data.history.map((h) => [h.date, h]));
     const entries = selectedDates.map((d) => byDate.get(d));
-    const names = new Set(data.markers.map((m) => m.n));
+    const names = new Set<string>();
     const markers = new Map(data.markers.map((m) => [m.n, m]));
-    for (const e of entries) if (e) for (const k of Object.keys(e.values)) names.add(k);
+    for (const e of entries) if (e) for (const [k,v] of Object.entries(e.values)) if(hasResult(v)) names.add(k);
     return [...names].map((name) => {
       const marker = markers.get(name);
-      const results = selectedDates.map((date, i) => ({ date, ...classify(marker, name, entries[i]) }));
-      return { name, marker, group: marker?.g || "Outros", results, cur: classify(marker, name, byDate.get(latestDate)) };
+      const results = selectedDates.map((date, i) => ({ date, ...classify(marker, name, entries[i]) })).filter(r=>r.value!==undefined);
+      return { name, marker, group: marker?.g || "Outros", results, cur: results.at(-1) ?? classify(marker, name, undefined) };
     });
   }, [data, selectedDates, latestDate]);
 
@@ -416,7 +431,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
         <SheetContent side="bottom" className="max-h-[85dvh] w-full max-w-lg mx-auto overflow-y-auto overscroll-contain rounded-t-3xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)]">
           <SheetHeader className="text-left">
             <SheetTitle>Comparar exames</SheetTitle>
-            <SheetDescription>{dates.length >= 2 ? "Selecione pelo menos duas datas. Você pode comparar todos os exames." : "Selecione a data disponível."}</SheetDescription>
+            <SheetDescription>{dates.length >= 2 ? "Selecione uma ou mais datas para visualizar ou comparar os exames." : "Selecione a data disponível."}</SheetDescription>
           </SheetHeader>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="sm" variant="outline" onClick={() => setSelection(null)}>Todos os exames</Button>
@@ -477,7 +492,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
           </button>
         ))}
       </div>
-      {latestDate && <p className="text-[11px] text-muted-foreground">Status e filtros: exame de {formatDate(latestDate)}. — = não informado.</p>}
+      {latestDate && <p className="text-[11px] text-muted-foreground">Status e filtros: último resultado disponível de cada marcador.</p>}
       {shown.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum marcador encontrado.</p>}
       {groups.map((g) => (
         <section key={g}>
@@ -497,9 +512,9 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </button>
                   <div className="flex flex-wrap items-stretch gap-1.5 px-2.5 pb-1.5">
                     {r.results.map((result) => (
-                      <div key={result.date} className={`w-[calc((100%_-_12px)/3)] min-w-0 max-w-[5.5rem] min-[400px]:w-[calc((100%_-_18px)/4)] rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "bg-background"}`}>
+                      <div key={result.date} className={`${result.value && !/^\s*[<>≤≥]?\s*-?\d/.test(result.value) ? "w-auto max-w-full" : "w-[calc((100%_-_12px)/3)] max-w-[5.5rem] min-[400px]:w-[calc((100%_-_18px)/4)]"} min-w-0 rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "bg-background"}`}>
                         <p className="text-[10px] leading-tight tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
-                        <p className={`whitespace-nowrap text-xs leading-none font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value?.match(/^\s*[<>≤≥]?\s*-?\d+(?:[.,]\d+)*/)?.[0].trim() ?? result.value ?? "—"}</p>
+                        <p className={`break-words text-xs leading-tight font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value?.match(/^\s*[<>≤≥]?\s*-?\d+(?:[.,]\d+)*/)?.[0].trim() ?? result.value ?? "—"}</p>
 
                       </div>
                     ))}
@@ -523,7 +538,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
 function SummaryTab({ data }: { data: SaudeData }) {
   const last = data.history.at(-1)?.date ?? "";
   const rows = useRows(data, data.history.at(-2)?.date ?? "", last);
-  const count = (t: Tone) => rows.filter((r) => r.cur.tone === t).length;
+  const count = (t: Tone) => rows.filter((r) => r.cur.value !== undefined && r.cur.tone === t).length;
   const tiles: [Tone, string][] = [["green", "Na referência"], ["orange", "Desvio leve"], ["red", "Prioridades"], ["gray", "Sem classificação"]];
   return (
     <div className="space-y-4">
@@ -574,11 +589,11 @@ function HistoryTab({ data, onDelete }: { data: SaudeData; onDelete: (dates: str
           <div className="flex items-center gap-2 pl-4">
             <input type="checkbox" aria-label={"Selecionar exame de "+formatDate(h.date)} className="size-5 shrink-0 accent-primary" checked={valid.includes(h.date)} disabled={busy} onChange={e=>setSelected(s=>e.target.checked?[...s,h.date]:s.filter(d=>d!==h.date))}/>
             <button className="flex min-w-0 flex-1 items-center justify-between p-3 text-left" aria-expanded={open===h.date} onClick={()=>setOpen(open===h.date?null:h.date)}>
-              <span><span className="block font-medium">{formatDate(h.date)}</span><span className="text-xs text-muted-foreground">{Object.keys(h.values).length} valores</span></span>
+              <span><span className="block font-medium">{formatDate(h.date)}</span><span className="text-xs text-muted-foreground">{Object.values(h.values).filter(hasResult).length} valores</span></span>
               <ChevronDown className="size-4 text-muted-foreground"/>
             </button>
           </div>
-          {open===h.date && <div className="border-t p-4"><ul className="space-y-1 text-sm">{Object.entries(h.values).map(([k,v])=>{const result=classify(data.markers.find(m=>m.n===k),k,h);return <li key={k} className="flex justify-between gap-2"><span>{k}</span><span className={toneText[result.tone]}>{v}</span></li>;})}</ul></div>}
+          {open===h.date && <div className="border-t p-4"><ul className="space-y-1 text-sm">{Object.entries(h.values).filter(([,v])=>hasResult(v)).map(([k,v])=>{const result=classify(data.markers.find(m=>m.n===k),k,h);return <li key={k} className="flex justify-between gap-2"><span>{k}</span><span className={toneText[result.tone]}>{v}</span></li>;})}</ul></div>}
         </div>
       ))}
       {!data.history.length && <p className="py-10 text-center text-sm text-muted-foreground">Nenhum exame salvo.</p>}
