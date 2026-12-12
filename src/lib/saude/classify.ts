@@ -55,7 +55,7 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
   const range=reference.match(/^(-?\d+(?:[.,]\d+)*)\s*(?:-|–|—|a|até)\s*(-?\d+(?:[.,]\d+)*)\s*(.*)$/i);
   const bound=reference.match(/^(inferior a|superior a|menor que|maior que|igual ou superior a|igual ou inferior a|até|[<>≤≥])\s*(-?\d+(?:[.,]\d+)*)\s*(.*)$/i);
   const unit=(s:string)=>s.replace(/\s/g,"").replace(/μ/g,"µ").toLowerCase();
-  const compatible=(u:string)=>!!v && (!unit(u)||unit(v[2]||"")===unit(u));
+  const compatible=(u:string)=>!!v && (!unit(u)||!unit(v[2]||"")||unit(v[2]||"")===unit(u));
   const num=v?parseNumber(v[1]):null;
   const result=(direction:"high"|"low"|"ok"):Classification=>({value,tone:direction==="ok"?"green":"red",label:direction==="ok"?"Dentro da referência":direction==="high"?"Acima da referência":"Abaixo da referência"});
   if(num!==null&&range&&compatible(range[3])){
