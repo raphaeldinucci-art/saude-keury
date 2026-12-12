@@ -168,6 +168,45 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string){
    if(refs.length)add(label,p[1],refs.join("; "));
   }
  }
+
+ // Bittar-style reports: result rows are independent of a global table header.
+ // Require explicit result units or a recognized hematology row; never read chart points.
+ if(lines.some(l=>/\batend\s*\./i.test(norm(l)))&&lines.some(l=>/data\s+(?:da|de)\s+coleta/i.test(norm(l)))){
+ const names:Record<string,string>={"vcm":"VCM","hcm":"HCM","chcm":"CHCM","transaminase oxalacetica ast":"TGO (AST)","transaminase piruvica alt":"TGP (ALT)","gama glutamiltransferase gama gt":"Gama GT","gama glutamiltransferase":"Gama GT","t3 livre":"T3 livre","t4 livre":"T4 livre"};
+ const canonical=(s:string)=>norm(s).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+ const compactKey=(s:string)=>norm(s).replace(/[^a-z0-9]/g,"");
+ const unit=/^(?:%|(?:mg|g|ng|pg|mcg|ug|µg|u|ui|mui|miu|mcui|microui|micromol|mmol|nmol|ml|milhoes)\/(?:dl|ml|l|min(?:\/1,73\s*m2)?)|fl|pg|\/mm[³3])$/i;
+ const number=/^[<>≤≥]?\s*\d+(?:[.,]\d+)*$/;
+ const blood=/^(hemacias|hemoglobina|hematocrito|vcm|hcm|chcm|rdw|vpm|plaquetas|leucocitos|basofilos|eosinofilos|mielocitos|metamielocitos|bastoes|segmentados|linfocitos|monocitos)$/;
+ let heading="",inBlood=false;
+ for(let i=0;i<lines.length;i++){
+ const line=lines[i],t=norm(line);
+ if(/^hemograma completo/.test(t)){inBlood=true;continue;}
+ if(/^data\s+(?:da|de)\s+coleta|^nome\.|^exame liberado/.test(t)){inBlood=false;heading="";continue;}
+ if(/^estimativa taxa de filtracao glomerular/.test(t)){heading="eGFR";continue;}
+ const p=line.split(/\t+|\s{2,}/).map(s=>s.trim()).filter(Boolean);
+ if(p.length<2)continue;
+ let label=p[0],key=compactKey(label);
+ if(/^resultado$/i.test(label)&&heading)label=heading;
+ else if(/^(?:data|resultado|vr\b|v\.r|material|metodo|nota|fonte|nome|atend|codigo|controle|responsavel|cnpj|licenca|assinatura|homens|mulheres|criancas|adultos|normal|inferior|superior|referencia|sensibilidade|observa)/i.test(norm(label)))continue;
+ if(!/^[a-zà-ÿ][a-zà-ÿ0-9 .(),+/%\-]{1,100}$/i.test(label))continue;
+ const match=p[1].match(/^([<>≤≥]?\s*\d+(?:[.,]\d+)*)(?:\s+(.+))?$/);
+ const knownBlood=inBlood&&blood.test(key);
+ let value="",reference="";
+ if(match){
+ const u=match[2]||p[2]||"";
+ if(unit.test(u)){value=match[1];reference=p.slice(match[2]?2:3).join(" ");}
+ else if(knownBlood&&number.test(p[1])){value=p[1];reference=p.slice(2).join(" ");}
+ else continue;
+ }else if(/^(?:nao reagente|reagente|negativo|positivo|indeterminado|inconclusivo)$/i.test(norm(p[1]))){value=p[1];reference=p[2]||"";}
+ else continue;
+ if(!knownBlood&&label!==heading&&label!==label.toUpperCase())continue;
+ const mapped=names[canonical(label)]||names[key]||label;
+ const existing=markers.find(m=>compactKey(m.n)===compactKey(mapped)||compactKey(m.n.replace(/\s*\([^)]*\)\s*$/,""))===compactKey(mapped));
+ const name=existing?.n||mapped;
+ if(!values[name]){values[name]=value;references[name]=existing?.r||"";if(knownBlood)groups[name]="Sangue";}
+ }
+ }
  if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
  return {date:[...dates][0]!,values,references,groups,statuses,tones};
 }
