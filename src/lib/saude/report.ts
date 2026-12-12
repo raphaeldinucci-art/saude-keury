@@ -14,7 +14,8 @@ function makePdf(images:Uint8Array[],w:number,h:number,pw:number,ph:number):Blob
 }
 
 export function createExamReport(data:SaudeData,requestedDates:string[]):File{
-  const dates=[...new Set(requestedDates)].filter(d=>data.history.some(h=>h.date===d)).sort().slice(-6);
+  const dates=[...new Set(requestedDates)].filter(d=>data.history.some(h=>h.date===d)).sort();
+  if(dates.length>4)throw Error("Selecione no máximo quatro exames por PDF.");
   if(!dates.length)throw Error("Selecione ao menos um exame.");
   const entries=dates.map(d=>data.history.find(h=>h.date===d));const markers=new Map(data.markers.map(m=>[m.n,m]));const names=new Set(data.markers.map(m=>m.n));
   for(const e of entries)if(e)for(const n of Object.keys(e.values))names.add(n);
