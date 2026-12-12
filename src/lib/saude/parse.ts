@@ -427,6 +427,22 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
       delete statuses[name];delete tones[name];
    }
  }
+ // The same enzyme may appear both on a panel and on its own page.
+ // Resolve the two adjacent adult ranges before the pediatric table.
+ if(years>=18){
+   const matches=Array.from(rows.join(" ").matchAll(/fosfatase\s+alcalina\s*:?\s*(\d+(?:[.,]\d+)?)\s*u\s*\/\s*l\s*(?:material\s*:.{0,95}?)?v\.?\s*r\.?\s*:\s*homens?\s*:\s*([\d.,]+\s+a\s+[\d.,]+)\s*u\s*\/\s*l\s*mulheres\s*:\s*([\d.,]+\s+a\s+[\d.,]+)\s*u\s*\/\s*l/gi));
+   const f=unique(matches.map(m=>m[3])),m=unique(matches.map(m=>m[2])),v=unique(matches.map(m=>m[1]));
+   if(f&&m&&v){
+     const label=/^fosfatase\s+alcalina(?:\s*\(u\/l\))?$/i;
+     const name=markers.find(marker=>label.test(marker.n)&&marker.n.includes("/"))?.n||Object.keys(values).find(n=>label.test(n))||"FOSFATASE ALCALINA";
+     if(!values[name]||Number(values[name].replace(",","."))===Number(v.replace(",","."))){
+       values[name]=v;
+       bySex[name]={Feminino:f+" U/L",Masculino:m+" U/L"};
+       resolved[name]=references[name]=sex==="feminino"?bySex[name].Feminino:sex==="masculino"?bySex[name].Masculino:"Contexto: Confirme o sexo em Meu perfil";
+       delete tones[name];delete statuses[name];
+     }
+   }
+ }
  for(const pair of [["TGO (AST)","TRANSAMINASE OXALACETICA (AST)"],["TGP (ALT)","TRANSAMINASE PIRUVICA (ALT)"],["Gama GT","GAMA GLUTAMILTRANSFERASE (GAMA GT)"],["GAMA GLUTAMILTRANSFERASE","GAMA GLUTAMILTRANSFERASE (GAMA GT)"]]){
  const a=Object.keys(values).find(n=>k(n)===k(pair[0])),b=Object.keys(values).find(n=>k(n)===k(pair[1]));
  if(a&&b&&a!==b&&values[a]===values[b]){if(bySex[b]){bySex[a]=bySex[b];resolved[a]=references[a]=resolved[b];delete bySex[b];delete resolved[b];}if(!references[a])references[a]=references[b];if(statuses[b])statuses[a]=statuses[b];if(tones[b])tones[a]=tones[b];delete values[b];delete references[b];delete statuses[b];delete tones[b];delete groups[b];}
