@@ -138,11 +138,17 @@ export function SaudeApp() {
       const existing=data.history.find(h=>h.date===date);
       const markers=data.markers.map(m=>({...m}));
       const savedValues={...existing?.values},savedStatus={...existing?.status},savedTone={...existing?.tone};
+      const sameResult=(a:string,b:string)=>{
+        const clean=(x:string)=>x.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
+        if(clean(a)===clean(b))return true;
+        const parse=(x:string)=>{const m=clean(x).match(/^([<>≤≥]?)\s*(\d+(?:[.,]\d+)?)\s*(.*)$/);return m?[m[1],Number(m[2].replace(",",".")),m[3]]:null;};
+        const x=parse(a),y=parse(b);return !!x&&!!y&&x[0]===y[0]&&x[1]===y[1]&&x[2]===y[2];
+      };
       let added=0,conflicts=0,updated=0;
       for(const [n,v] of Object.entries(values)){
         if(!hasResult(v))continue;
         const m=markers.find(x=>x.n===n),old=savedValues[n],ref=references[n]||"";
-        if(hasResult(old)&&old.replace(/\s+/g," ")!==v.replace(/\s+/g," ")){conflicts++;continue;}
+        if(hasResult(old)&&!sameResult(old,v)){conflicts++;continue;}
         // Fill missing references, but never replace references used by earlier exams.
         const refConflict=!!(m?.r&&ref&&m.r!==ref);
         if(refConflict && (!groups[n]||data.history.some(h=>h.date!==date&&hasResult(h.values[n])))){conflicts++;continue;}
