@@ -43,8 +43,6 @@ export function SaudeApp() {
   const [addOpen, setAddOpen] = useState(false);
   const [review, setReview] = useState<ReviewSource | null>(null);
   const [incoming, setIncoming] = useState<SaudeData | null>(null);
-  const [differences,setDifferences]=useState<{date:string;n:string;old:string;next:string;oldRef:string;nextRef:string;referenceOnly:boolean}[]>([]);
-  const [showDifferences,setShowDifferences]=useState(false);
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const jsonRef = useRef<HTMLInputElement>(null);
@@ -141,14 +139,13 @@ export function SaudeApp() {
       const markers=data.markers.map(m=>({...m}));
       const savedValues={...existing?.values},savedStatus={...existing?.status},savedTone={...existing?.tone};
       let added=0,conflicts=0,updated=0;
-      const pending:typeof differences=[];
       for(const [n,v] of Object.entries(values)){
         if(!hasResult(v))continue;
         const m=markers.find(x=>x.n===n),old=savedValues[n],ref=references[n]||"";
-        if(hasResult(old)&&old.replace(/\s+/g," ")!==v.replace(/\s+/g," ")){conflicts++;pending.push({date,n,old,next:v,oldRef:m?.r||"",nextRef:ref,referenceOnly:false});continue;}
+        if(hasResult(old)&&old.replace(/\s+/g," ")!==v.replace(/\s+/g," ")){conflicts++;continue;}
         // Fill missing references, but never replace references used by earlier exams.
         const refConflict=!!(m?.r&&ref&&m.r!==ref);
-        if(refConflict && (!groups[n]||data.history.some(h=>h.date!==date&&hasResult(h.values[n])))){conflicts++;pending.push({date,n,old:old||"",next:v,oldRef:m?.r||"",nextRef:ref,referenceOnly:true});continue;}
+        if(refConflict && (!groups[n]||data.history.some(h=>h.date!==date&&hasResult(h.values[n])))){conflicts++;continue;}
         if(!m)markers.push({g:groups[n]||"Outros",n,r:ref});
         else if(ref&&(!m.r||refConflict)){m.r=ref;updated++;}
         if(m&&groups[n]&&m.g==="Outros"){m.g=groups[n];updated++;}
@@ -156,11 +153,10 @@ export function SaudeApp() {
         if(statuses[n]&&savedStatus[n]!==statuses[n]){savedStatus[n]=statuses[n];updated++;}
         if(tones[n]&&savedTone[n]!==tones[n]){savedTone[n]=tones[n];updated++;}
       }
-      setDifferences(pending);setShowDifferences(false);
-      if(!added&&!updated){setNotice({kind:conflicts?"error":"ok",text:conflicts?"Resultados já cadastrados com divergências. Nenhum dado foi sobrescrito.":"Nenhum resultado novo nesta data. Histórico mantido."});return;}
+      if(!added&&!updated){setNotice({kind:conflicts?"error":"ok",text:conflicts?"Não foi possível confirmar todos os resultados automaticamente. Histórico preservado.":"Nenhum resultado novo nesta data. Histórico mantido."});return;}
       const history=data.history.filter(h=>h.date!==date);
       history.push({date,values:savedValues,status:savedStatus,tone:savedTone});
-      if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`${added} resultados novos adicionados. ${conflicts?conflicts+" divergência(s) preservada(s) para revisão.":"Resultados anteriores preservados."}`});}
+      if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`${added} resultados novos adicionados. ${conflicts?"Alguns resultados não puderam ser confirmados automaticamente.":"Resultados anteriores preservados."}`});}
 
     } catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Falha na leitura do PDF."});}
   }
@@ -197,16 +193,6 @@ export function SaudeApp() {
         </p>
       )}
 
-      {differences.length>0 && <section className="mx-4 mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-        <button type="button" className="w-full text-left font-semibold" onClick={()=>setShowDifferences(!showDifferences)}>Revisar divergências ({differences.length})</button>
-        {showDifferences && <div className="mt-3 space-y-3">{differences.map(d=><div key={d.date+d.n} className="rounded-lg border bg-white p-3">
-          <strong>{d.n}</strong><p>Data: {d.date}</p><p>Salvo: {d.old||"Sem resultado"}</p><p>PDF: {d.next}</p>
-          <p>Referência salva: {d.oldRef||"Não informada"}</p><p>Referência PDF: {d.nextRef||"Não informada"}</p>
-          <div className="mt-2 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={()=>setDifferences(prev=>prev.filter(x=>x!==d))}>Manter salvo</Button>
-          {!d.referenceOnly && <Button size="sm" onClick={async()=>{if(!window.confirm("Substituir somente o valor desta data pelo valor do PDF?"))return;const history=data.history.map(h=>{if(h.date!==d.date)return h;const status={...h.status},tone={...h.tone};delete status[d.n];delete tone[d.n];return {...h,values:{...h.values,[d.n]:d.next},status,tone};});if(await persist({...data,history}))setDifferences(prev=>prev.filter(x=>x!==d));}}>Usar valor do PDF</Button>}
-          </div>{d.referenceOnly&&<p className="mt-2">Referências diferentes: confirme com o laboratório antes de alterar.</p>}
-        </div>)}</div>}
-      </section>}
       <main className="min-w-0 flex-1 px-3 sm:px-4 pb-[calc(env(safe-area-inset-bottom)+5.5rem)] pt-3">
         {empty ? (
           <Onboarding onImport={() => jsonRef.current?.click()} onAdd={() => setAddOpen(true)} />
