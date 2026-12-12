@@ -207,6 +207,29 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string){
  if(!values[name]){values[name]=value;references[name]=existing?.r||"";if(knownBlood)groups[name]="Sangue";}
  }
  }
+
+ // Independent result lines: tolerate either spaces or tab-separated PDF glyphs.
+ if(lines.some(l=>/\bvr\s*:/i.test(l))&&lines.some(l=>/data\s+(?:da|de)\s+coleta/i.test(norm(l)))){
+ const row=/^([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9 .(),/%+\-]{1,100}?)\s+([<>≤≥]?\s*\d+(?:[.,]\d+)*)\s*(%|(?:milhoes|micromol|microUI|mcUI|mcg|mg|ng|pg|ug|µg|mmol|nmol|mIU|mUI|UI|U|g)\/(?:dL|mL|L)|fL|pg|\/mm[³3])(?=\s|$)(.*)$/i;
+ const key=(s:string)=>norm(s).replace(/[^a-z0-9]/g,"");
+ for(let i=0;i<lines.length;i++){
+ const m=lines[i].match(row);if(!m)continue;
+ const [,label,value,units,tail]=m;
+ if(/^(?:data|vr|material|metodo|referencia|homens|mulheres|criancas|adultos|resultado|nota|controle|inferior|superior|normal|obs)\b/i.test(norm(label)))continue;
+ const hemat=/^(hemacias|hemoglobina|hematocrito|vcm|hcm|chcm|rdw|vpm|plaquetas)$/.test(key(label));
+ if(!hemat&&label!==label.toUpperCase()&&!/^cortisol plasmatico basal/i.test(label))continue;
+ let reference=tail.trim().replace(/\s+/g," ");
+ if(!ref.test(reference))reference="";
+ if(!reference)for(let j=i+1;j<Math.min(i+9,lines.length);j++){
+ const t=lines[j];if(/^data\s|^_{3,}/i.test(t)||row.test(t))break;
+ const v=t.match(/^vr\s*:\s*(.+)$/i);if(v){reference=v[1].replace(/\s+/g," ");break;}
+ }
+ const existing=markers.find(x=>key(x.n)===key(label)||key(x.n.replace(/\s*\([^)]*\)\s*$/,""))===key(label));
+ const name=existing?.n||aliases[norm(label)]||label;
+ if(!values[name]){values[name]=value.trim();references[name]=reference;if(hemat)groups[name]="Sangue";}
+ else if(values[name]===value.trim()&&!references[name]&&reference)references[name]=reference;
+ }
+ }
  if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
  return {date:[...dates][0]!,values,references,groups,statuses,tones};
 }
