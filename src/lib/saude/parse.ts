@@ -52,7 +52,17 @@ export function parseText(text: string, markers: Marker[]): ParsedRow[] {
 
 export function parseAutomatic(text:string,markers:Marker[]){
  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- const dates=new Set(lines.filter(l=>/data\s+coleta/i.test(norm(l))).flatMap(findDates));
+ const dates=new Set<string>();
+ const collection=/\b(?:data\s*(?:(?:e|\/)\s*hora\s*)?(?:(?:da|de)\s+)?(?:coleta|colheita)|dt\.?\s*(?:(?:da|de)\s+)?coleta|coletad[oa]\s+em|coleta\s+realizada\s+em|coleta)\s*[:.=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})(?!\d)/g;
+ for(const line of lines){
+   for(const match of norm(line).matchAll(collection)){
+     const raw=match[1];
+     const parts=raw.split(/[/.-]/);
+     const iso=parts[0].length===4?raw:parts[2]+"-"+parts[1].padStart(2,"0")+"-"+parts[0].padStart(2,"0");
+     const dt=new Date(iso+"T00:00:00Z");
+     if(!Number.isNaN(dt.getTime())&&dt.toISOString().slice(0,10)===iso)dates.add(iso);
+   }
+ }
  if(dates.size!==1)throw new Error("Data de coleta ausente ou ambígua.");
  const values:Record<string,string>=Object.create(null),references:Record<string,string>=Object.create(null);
  const groups:Record<string,string>=Object.create(null),statuses:Record<string,Status>=Object.create(null),tones:Record<string,Tone>=Object.create(null);
