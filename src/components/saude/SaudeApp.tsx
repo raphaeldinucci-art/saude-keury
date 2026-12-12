@@ -123,7 +123,18 @@ export function SaudeApp() {
     if (!data || saving.current) return;
     setNotice({kind:"ok",text:"Lendo PDF automaticamente…"});
     try {
-      const {date,values,references,groups,statuses,tones}=parseAutomatic(await extractPdfText(file),data.markers);
+      const extracted=await extractPdfText(file);
+      let parsed;
+      try { parsed=parseAutomatic(extracted,data.markers); }
+      catch(e){
+        if(!(e instanceof Error)||e.message!=="Data de coleta ausente ou ambígua.")throw e;
+        const entered=window.prompt("Informe a data da coleta ou atendimento (DD/MM/AAAA):","");
+        if(entered===null){setNotice({kind:"error",text:"Importação cancelada. Nenhum dado foi alterado."});return;}
+        const match=entered.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+        if(!match)throw new Error("Data inválida. Use DD/MM/AAAA e importe novamente.");
+        parsed=parseAutomatic(extracted,data.markers,match[3]+"-"+match[2].padStart(2,"0")+"-"+match[1].padStart(2,"0"));
+      }
+      const {date,values,references,groups,statuses,tones}=parsed;
       const existing=data.history.find(h=>h.date===date);
       const markers=data.markers.map(m=>({...m}));
       const savedValues={...existing?.values},savedStatus={...existing?.status},savedTone={...existing?.tone};
