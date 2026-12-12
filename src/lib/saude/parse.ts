@@ -233,7 +233,7 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
 
  // Resolve explicit laboratory reference blocks, never table headings or demographic guesses.
  const sex=norm(profile?.sex||"");
- const age=Number(profile?.age||NaN);
+ const age=Number(profile?.age?.match(/\d+/)?.[0]||NaN);
  const adult=Number.isFinite(age)&&age>=18;
  const simple=/^(?:(?:ate|inferior a|superior a|menor que|maior que|[<>≤≥])\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:a|ate|[-–])\s*\d+(?:[.,]\d+)?)(?:\s*[a-zµμ%/³²0-9]+)?$/i;
  const k=(x:string)=>norm(x).replace(/[^a-z0-9]/g,"");
@@ -252,7 +252,11 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
   const candidates=block.slice(start).map(l=>l.replace(/^v\.?r\.?\s*:\s*/i,"").trim()).filter(Boolean);
   const gendered=candidates.some(l=>/\b(homens|mulheres|masculino|feminino|criancas|idade|anos|meses|folicular|lutea|menopausa)\b/.test(norm(l)));
   let chosen="";
-  if(gendered){
+  const explicitAdult=candidates.map(l=>l.match(/^(?:adultos?|adultas?)\s*:\s*(.+)$/i)?.[1]||"").filter(l=>simple.test(norm(l)));
+  const normal=candidates.map(l=>l.match(/^normal\s*:\s*(.+)$/i)?.[1]||"").filter(l=>simple.test(norm(l)));
+  if(adult&&explicitAdult.length===1)chosen=explicitAdult[0];
+  else if(!gendered&&normal.length===1)chosen=normal[0];
+  else if(gendered){
    if(adult&&/^(feminino|masculino)$/.test(sex)&&!candidates.some(l=>/folicular|lutea|menopausa|ovulator/.test(norm(l)))){
     const pattern=sex==="feminino"?/^(?:mulheres|feminino)\s*:\s*(.+)$/i:/^(?:homens|masculino)\s*:\s*(.+)$/i;
     const matches=candidates.map(l=>l.match(pattern)?.[1]||"").filter(l=>simple.test(norm(l)));
@@ -276,6 +280,10 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
   else if(upper)status=(/^(ate|≤)$/.test(upper[1])?x>num(upper[2]):x>=num(upper[2]))?"high":"ok";
   else if(lower)status=(lower[1]==="≥"?x<num(lower[2]):x<=num(lower[2]))?"low":"ok";
   if(status){statuses[name]=status;tones[name]=status==="ok"?"green":"red";}
+ }
+ for(const pair of [["TGO (AST)","TRANSAMINASE OXALACETICA (AST)"],["TGP (ALT)","TRANSAMINASE PIRUVICA (ALT)"],["Gama GT","GAMA GLUTAMILTRANSFERASE (GAMA GT)"],["GAMA GLUTAMILTRANSFERASE","GAMA GLUTAMILTRANSFERASE (GAMA GT)"]]){
+ const a=Object.keys(values).find(n=>k(n)===k(pair[0])),b=Object.keys(values).find(n=>k(n)===k(pair[1]));
+ if(a&&b&&a!==b&&values[a]===values[b]){if(!references[a])references[a]=references[b];if(statuses[b])statuses[a]=statuses[b];if(tones[b])tones[a]=tones[b];delete values[b];delete references[b];delete statuses[b];delete tones[b];delete groups[b];}
  }
  if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
  return {date:[...dates][0]!,values,references,groups,statuses,tones};
