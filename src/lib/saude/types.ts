@@ -14,7 +14,9 @@ export interface HistoryEntry {
   status: Record<string, Status>;
   tone: Record<string, Tone>;
 }
+export interface CareEvent { id:string; kind:"consulta"|"exame"|"medicacao"; title:string; professional:string; date:string; time:string; notes:string; dose:string; frequency:string; endDate:string; done:boolean }
 export interface SaudeData {
+  agenda?: CareEvent[];
   schema: "saude-local-v1";
   profile: { name: string; clinicalHistory: string; sex?: string; height?: string; weight?: string; age?: string; compareFree?:string; compareIron?:string; compareLDL?:string; compareNonHDL?:string };
   markers: Marker[];
