@@ -11,7 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { classify, hasResult, type Classification } from "@/lib/saude/classify";
-import { countConflicts, mergeData, sortHistory, validateData } from "@/lib/saude/schema";
+import { applyProfile, countConflicts, mergeData, sortHistory, validateData } from "@/lib/saude/schema";
 import { loadData, saveData } from "@/lib/saude/storage";
 import { createExamReport, shareExamReport } from "@/lib/saude/report";
 import { emptyData, type Marker, type SaudeData, type Tone } from "@/lib/saude/types";
@@ -50,7 +50,7 @@ export function SaudeApp() {
   const pdfRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { let live = true; loadData().then(d => { if(live) setData(d); }).catch(() => { if(live) setLoadError(true); }); return () => { live = false; }; }, []);
+  useEffect(() => { let live = true; loadData().then(d => { if(live) setData(applyProfile(d)); }).catch(() => { if(live) setLoadError(true); }); return () => { live = false; }; }, []);
   const [loadError,setLoadError] = useState(false);
   const saving = useRef(false);
   useEffect(() => {
@@ -63,6 +63,7 @@ export function SaudeApp() {
     if (saving.current) return false;
     saving.current = true;
     try {
+      d=applyProfile(d);
       await saveData(d);
       setData(d);
       setNotice({kind:"ok",text:"Histórico salvo no servidor."});
@@ -138,6 +139,7 @@ export function SaudeApp() {
       const {date,values,references,groups,statuses,tones}=parsed;
       const existing=data.history.find(h=>h.date===date);
       const markers=data.markers.map(m=>({...m}));
+      const bySex={...existing?.bySex};
       const savedReferences={...existing?.references};
       const savedValues={...existing?.values},savedStatus={...existing?.status},savedTone={...existing?.tone};
       const sameResult=(a:string,b:string)=>{
@@ -150,12 +152,13 @@ export function SaudeApp() {
         if(!existing)throw new Error("Não há resultados salvos para a data deste PDF.");
         let count=0;
         for(const [n,ref] of Object.entries(parsed.resolved)){
-          if(!hasResult(savedValues[n])||!sameResult(savedValues[n],values[n])||savedReferences[n]===ref)continue;
+          if(!hasResult(savedValues[n])||!sameResult(savedValues[n],values[n])||(savedReferences[n]===ref&&JSON.stringify(bySex[n])===JSON.stringify(parsed.bySex[n])))continue;
+          if(parsed.bySex[n])bySex[n]=parsed.bySex[n];
           savedReferences[n]=ref;
           delete savedTone[n];delete savedStatus[n];count++;
         }
         if(!count){setNotice({kind:"ok",text:"Nenhuma referência nova para resultados coincidentes."});return;}
-        const history=data.history.map(h=>h.date===date?{...h,references:savedReferences,tone:savedTone,status:savedStatus}:h);
+        const history=data.history.map(h=>h.date===date?{...h,bySex,references:savedReferences,tone:savedTone,status:savedStatus}:h);
         if(await persist({...data,history}))setNotice({kind:"ok",text:count+" referências atualizadas em "+formatDate(date)+". Valores preservados."});
         return;
       }
@@ -164,6 +167,7 @@ export function SaudeApp() {
         if(!hasResult(v))continue;
         const m=markers.find(x=>x.n===n),old=savedValues[n],ref=references[n]||"";
         if(hasResult(old)&&!sameResult(old,v)){conflicts++;continue;}
+        if(parsed.bySex[n]&&JSON.stringify(bySex[n])!==JSON.stringify(parsed.bySex[n])){bySex[n]=parsed.bySex[n];updated++;}
         if((ref||!hasResult(old)) && savedReferences[n]!==ref){
           savedReferences[n]=ref;updated++;
           delete savedTone[n];delete savedStatus[n];
@@ -176,7 +180,7 @@ export function SaudeApp() {
       }
       if(!added&&!updated){setNotice({kind:conflicts?"error":"ok",text:conflicts?"Não foi possível confirmar todos os resultados automaticamente. Histórico preservado.":"Nenhum resultado novo nesta data. Histórico mantido."});return;}
       const history=data.history.filter(h=>h.date!==date);
-      history.push({date,values:savedValues,references:savedReferences,status:savedStatus,tone:savedTone});
+      history.push({date,values:savedValues,bySex,references:savedReferences,status:savedStatus,tone:savedTone});
       if(await persist({...data,markers,history:sortHistory(history)})){setTab("exames");setNotice({kind:"ok",text:`${added} resultados novos adicionados. ${conflicts?"Alguns resultados não puderam ser confirmados automaticamente.":"Resultados anteriores preservados."}`});}
 
     } catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Falha na leitura do PDF."});}
@@ -249,6 +253,7 @@ export function SaudeApp() {
           <SheetHeader className="text-left"><SheetTitle>Meu perfil</SheetTitle><SheetDescription>Informações pessoais e histórico de saúde do perfil conectado.</SheetDescription></SheetHeader>
           {profileDraft && <form className="mt-4 space-y-3" onSubmit={async e=>{e.preventDefault();setProfileBusy(true);try{if(await persist({...data,profile:profileDraft})){setProfileDraft(null);setNotice({kind:"ok",text:"Perfil salvo."});}}finally{setProfileBusy(false);}}}>
             <label className="block text-sm">Sexo<select className="mt-1 h-11 w-full rounded-md border bg-background px-3 text-base" value={profileDraft.sex||""} onChange={e=>setProfileDraft({...profileDraft,sex:e.target.value})}><option value="">Não informado</option><option>Masculino</option><option>Feminino</option><option>Outro</option><option>Prefiro não informar</option></select></label>
+            <p className="text-xs text-muted-foreground">{["Feminino","Masculino"].includes(profileDraft.sex||"")?"Sexo usado nas referências do laudo após salvar o perfil.":"Confirme o sexo para comparar exames com faixas específicas."}</p>
             <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3">{([["age","Idade (anos)",0,130],["height","Altura (cm)",1,280],["weight","Peso (kg)",0.1,700]] as const).map(([k,label,min,max])=><label key={k} className="text-sm">{label}<Input className="mt-1 h-11 min-w-0 text-base" type="number" min={min} max={max} step={k==="age"?1:0.1} value={profileDraft[k]||""} onChange={e=>setProfileDraft({...profileDraft,[k]:e.target.value})}/></label>)}</div>
             <label className="block text-sm">Doenças ou comorbidades<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 text-base" value={profileDraft.clinicalHistory} onChange={e=>setProfileDraft({...profileDraft,clinicalHistory:e.target.value})} placeholder="Informe condições de saúde, se houver."/></label>
             <Button type="submit" disabled={profileBusy} className="h-11 w-full">{profileBusy?"Salvando…":"Salvar perfil"}</Button>
@@ -262,6 +267,9 @@ export function SaudeApp() {
             <SheetTitle>Adicionar exame</SheetTitle>
             <SheetDescription>PDF importado automaticamente; resultados salvos no servidor protegido.</SheetDescription>
           </SheetHeader>
+          <button type="button" className="mt-3 w-full text-left text-sm underline underline-offset-4" onClick={()=>{setAddOpen(false);setProfileDraft({...data.profile});}}>
+            {["Feminino","Masculino"].includes(data.profile.sex||"")?"Sexo para as referências · "+data.profile.sex+" · Editar":"Confirmar sexo no perfil para usar as faixas do laudo"}
+          </button>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {([
               ["PDF do laudo", FileText, () => pdfRef.current?.click()],
@@ -572,7 +580,8 @@ function ExamsTab({ data }: { data: SaudeData }) {
                         const ref=data.history.find(h=>h.date===item.date)?.references?.[r.name]??r.marker?.r;
                         return <div key={item.date} className="rounded-lg bg-muted/40 p-2 text-xs">
                           <p className="font-medium">{formatDate(item.date)} · {item.label}</p>
-                          <p className="mt-1">{ref?.replace(/^Contexto: /,"")||"Referência não identificada no laudo"}</p>
+                          {data.history.find(h=>h.date===item.date)?.bySex?.[r.name]&&data.profile.sex&&<p>Sexo no perfil · {data.profile.sex}</p>}
+                          <p className="mt-1">{ref?.replace(/^Contexto: /,"").replace(/^Depende da fase hormonal · /,"Faixas por fase hormonal · ")||"Referência não identificada no laudo"}</p>
                           {ref && /^(vitamina d|tsh|shbg)/i.test(r.name)&&<p>Faixa geral. Condições específicas podem ter outros limites.</p>}
                         </div>;
                       })}

@@ -54,6 +54,22 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
   const aliases=aliasGroups.find(g=>g.includes(key(name)));
   const equivalent=aliases&&Object.keys(entry.values).find(n=>n!==name&&aliases.includes(key(n))&&entry.values[n]===value&&entry.tone[n]&&entry.tone[n]!=="gray");
   const reference=(entry.references?.[name] ?? marker?.r ?? "").trim();
+  // Only decide when every applicable laboratory criterion agrees.
+  if(reference.startsWith("Contexto: ")&&entry.bySex?.[name]){
+    const parts=reference.split(" · ").slice(1);
+    const isDht=key(name).startsWith("dht")&&parts.length===2&&
+      ["pre","pos"].every(phase=>parts.some(p=>key(p).startsWith("feminino"+phase+"menopausa")));
+    const isCk=key(name)==="creatinofosfoquinase"&&parts.length===3&&
+      parts.every(p=>/^(homem|mulher|homens adultos >19 anos|mulheres adultas >19 anos)\s*:/i.test(p));
+    if(isDht||isCk){
+      const checks=parts.map(p=>{
+        const ref=p.split(":")[1]?.trim()||"";
+        return classify(undefined,name,{date:entry.date,values:{[name]:value},references:{[name]:ref},status:{},tone:{}});
+      });
+      if(checks.every(c=>c.tone==="green"))return {value,tone:"green",label:"Dentro de todas as faixas aplicáveis"};
+      if(checks.every(c=>c.tone==="red"&&c.label===checks[0].label))return checks[0];
+    }
+  }
   if(reference.startsWith("Contexto: "))return {value,tone:"gray",label:reference.slice(10).split(" · ")[0]};
   const split=/^(-?\d+(?:[.,]\d+)*)(?:\s*(.*))?$/;
   const v=value.trim().match(split);

@@ -283,6 +283,7 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
  }
  // Search the report, including tables that continue on the next page.
  // Keep each interval tied to its collection. Never infer risk or cycle phase.
+ const bySex:Record<string,{Feminino:string;Masculino:string}>=Object.create(null);
  const resolved:Record<string,string>=Object.create(null);
  const clean=(s:string)=>s.replace(/\s+/g," ").trim();
  const rows=lines.map(clean);
@@ -331,14 +332,47 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
      if(goals.length)reason="Meta por risco cardiovascular · "+goals.map(r=>r[0].replace(/intermediadio/i,"intermediário")+" "+r[col]).join(" · ");
    }
    if(id==="colesterolvldl"&&/nao ha mais valores de referencia para a fracao vldl/.test(compact))reason="Laudo sem intervalo de referência para VLDL";
-   if(years>=18&&sex==="feminino"){
+   // Save both lists from this collection. The profile selects the applicable one.
+   if(years>=18 && idx>=0){
+     const list=(rx:RegExp)=>block.flatMap(line=>{
+       const m=fold(line).match(rx);
+       if(!m)return [];
+       const value=strip(line.slice(-m[1].length));
+       return simple.test(fold(value))?[value]:[];
+     });
+     const female=list(/^(?:mulher(?:es)?|feminino)\s*:\s*(.+)$/);
+     const male=list(/^(?:homem|homens(?: normais)?|masculino)\s*:\s*(.+)$/);
+     let f=unique(female),m=unique(male);
      if(/^(estradiol|hormoniofoliculo|hormonioluteinizante|dht)/.test(id)){
-       const relevant=block.filter(l=>/^(fase |pico do meio|pos[- ]menopausa|feminino (?:pre|pos)|sem trh|com trh)/.test(fold(l))&&/\d/.test(l));
-       if(relevant.length)reason="Depende da fase hormonal · "+relevant.join(" · ");
+       const phases=block.filter(l=>/^(fase |pico do meio|pos[- ]menopausa|feminino (?:pre|pos)|sem trh|com trh|\d[oº]?.? trimestre)/.test(fold(l))&&/\d/.test(l));
+       if(phases.length)f="Contexto: Depende da fase hormonal · "+phases.join(" · ");
      }
-     if(id==="creatinofosfoquinase"){
-       const options=block.filter(l=>/^mulher(es)?\b/.test(fold(l))&&/\d/.test(l));
-       if(options.length>1)reason="Laudo com vários critérios para CK · "+options.join(" · ");
+     if(id==="creatinofosfoquinase"&&years>19){
+       const criteria=(pattern:RegExp)=>{
+         const options=block.filter(l=>pattern.test(fold(l))&&/\d/.test(l));
+         return options.length>1?"Contexto: Laudo com vários critérios para CK · "+options.join(" · "):"";
+       };
+       f=criteria(/^(?:mulher|mulheres adultas >19 anos)\s*:/);
+       m=criteria(/^(?:homem|homens adultos >19 anos)\s*:/);
+     }
+     if(block.some(l=>/^feminino\s*:$/.test(fold(l)))&&block.some(l=>/^masculino\s*:$/.test(fold(l)))){
+       const byAge=(label:string)=>{
+         let active=false;
+         const hits:string[]=[];
+         for(const l of block){
+           const header=fold(l).match(/^(feminino|masculino)\s*:$/);
+           if(header){active=header[1]===label;continue;}
+           const match=l.match(/^(\d+) a (\d+) anos\s*:\s*(.+)$/i);
+           if(active&&match&&years>=Number(match[1])&&years<=Number(match[2])&&simple.test(fold(match[3])))hits.push(match[3]);
+         }
+         return unique(hits);
+       };
+       f=byAge("feminino");m=byAge("masculino");
+     }
+     if(f&&m){
+       bySex[name]={Feminino:f,Masculino:m};
+       picked=sex==="feminino"?f:sex==="masculino"?m:"Contexto: Confirme o sexo em Meu perfil";
+       reason="";
      }
    }
    if(reason||picked){
@@ -348,9 +382,9 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
  }
  for(const pair of [["TGO (AST)","TRANSAMINASE OXALACETICA (AST)"],["TGP (ALT)","TRANSAMINASE PIRUVICA (ALT)"],["Gama GT","GAMA GLUTAMILTRANSFERASE (GAMA GT)"],["GAMA GLUTAMILTRANSFERASE","GAMA GLUTAMILTRANSFERASE (GAMA GT)"]]){
  const a=Object.keys(values).find(n=>k(n)===k(pair[0])),b=Object.keys(values).find(n=>k(n)===k(pair[1]));
- if(a&&b&&a!==b&&values[a]===values[b]){if(!references[a])references[a]=references[b];if(statuses[b])statuses[a]=statuses[b];if(tones[b])tones[a]=tones[b];delete values[b];delete references[b];delete statuses[b];delete tones[b];delete groups[b];}
+ if(a&&b&&a!==b&&values[a]===values[b]){if(bySex[b]){bySex[a]=bySex[b];resolved[a]=references[a]=resolved[b];delete bySex[b];delete resolved[b];}if(!references[a])references[a]=references[b];if(statuses[b])statuses[a]=statuses[b];if(tones[b])tones[a]=tones[b];delete values[b];delete references[b];delete statuses[b];delete tones[b];delete groups[b];}
  }
  if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
- return {date:[...dates][0]!,values,references,groups,statuses,tones,resolved};
+ return {date:[...dates][0]!,values,references,groups,statuses,tones,resolved,bySex};
 }
 

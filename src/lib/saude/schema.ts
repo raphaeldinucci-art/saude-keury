@@ -80,7 +80,12 @@ export function validateData(input: unknown): ValidationResult {
         if(typeof ref !== "string") errors.push("Referência inválida.");
         else if(Object.hasOwn(values,key)) references[key]=ref;
       }
-      history.push({ date, values, references, status, tone });
+      const bySex:NonNullable<HistoryEntry["bySex"]>=Object.create(null);
+      if(isObj(h.bySex))for(const [name,pair] of Object.entries(h.bySex)){
+        if(isObj(pair)&&typeof pair.Feminino==="string"&&typeof pair.Masculino==="string"&&Object.hasOwn(values,name))
+          bySex[name]={Feminino:pair.Feminino,Masculino:pair.Masculino};
+      }
+      history.push({ date, values, references, bySex, status, tone });
     });
   if (errors.length) return { ok: false, errors };
   const prof = p as Record<string, string>;
@@ -126,6 +131,7 @@ export function mergeData(base: SaudeData, incoming: SaudeData): SaudeData {
       history[i] = {
         date: e.date,
         values: { ...cur.values, ...e.values },
+        bySex: { ...cur.bySex, ...e.bySex },
         references: { ...cur.references, ...e.references },
         status: { ...cur.status, ...e.status },
         tone: { ...cur.tone, ...e.tone },
@@ -142,4 +148,17 @@ export function mergeData(base: SaudeData, incoming: SaudeData): SaudeData {
     markers,
     history: sortHistory(history),
   };
+}
+
+export function applyProfile(data:SaudeData):SaudeData {
+  const sex=data.profile.sex;
+  return {...data,history:data.history.map(h=>{
+    if(!h.bySex)return h;
+    const references={...h.references},tone={...h.tone},status={...h.status};
+    for(const [name,pair] of Object.entries(h.bySex)){
+      references[name]=sex==="Masculino"||sex==="Feminino"?pair[sex]:"Contexto: Confirme o sexo em Meu perfil";
+      delete tone[name];delete status[name];
+    }
+    return {...h,references,tone,status};
+  })};
 }
