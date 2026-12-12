@@ -474,7 +474,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
             {recentDates.length>2 && <Button size="sm" variant="outline" onClick={()=>changeReportDates(recentDates.slice(-2))}>2 mais recentes</Button>}
           </div>
           <div className="mt-3 space-y-1">
-            {[...recentDates].reverse().map(d=><label key={d} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm transition-opacity ${reportDates.includes(d) ? "border-primary/40 bg-primary/5" : reportDates.length>=4 ? "opacity-30 cursor-not-allowed" : ""}`}> 
+            {[...recentDates].reverse().map(d=><label key={d} style={{opacity:reportDates.length>=4&&!reportDates.includes(d)?0.25:1, backgroundColor:reportDates.includes(d)?"rgba(25,137,76,0.07)":undefined}} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2.5 text-sm transition-opacity ${reportDates.includes(d) ? "border-primary/40 bg-primary/5" : reportDates.length>=4 ? "opacity-30 cursor-not-allowed" : ""}`}> 
               <span>{formatDate(d)}</span>
               <input type="checkbox" className="size-5 accent-primary" checked={reportDates.includes(d)} disabled={!reportDates.includes(d)&&reportDates.length>=4} onChange={()=>changeReportDates(reportDates.includes(d)?reportDates.filter(x=>x!==d):[...reportDates,d])} />
             </label>)}
