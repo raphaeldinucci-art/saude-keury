@@ -8,7 +8,7 @@ export async function loadData():Promise<SaudeData>{
  const j=await r.json();revision=j.revision;
  if(j.data===null)return emptyData();
  const valid=validateData(j.data);
- if(!valid.ok)throw Error("Dados armazenados inválidos; não sobrescreva.");
+ if(!valid.ok)throw Error("Dados armazenados inválidos; não sobrescreva. "+valid.errors.slice(0,2).join(" "));
  return valid.data;
 }
 export async function saveData(d:SaudeData){
