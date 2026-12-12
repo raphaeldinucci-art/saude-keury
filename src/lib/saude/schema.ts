@@ -73,7 +73,14 @@ export function validateData(input: unknown): ValidationResult {
           if (TONES.includes(val as Tone)) tone[k] = val as Tone;
           else errors.push(`history[${i}].tone["${k}"] inválido.`);
         }
-      history.push({ date, values, status, tone });
+      const references: Record<string,string> = Object.create(null);
+      const refs=h["references"] ?? {};
+      if(!isObj(refs)) errors.push("Referências inválidas.");
+      else for(const [key,ref] of Object.entries(refs)){
+        if(typeof ref !== "string") errors.push("Referência inválida.");
+        else if(Object.hasOwn(values,key)) references[key]=ref;
+      }
+      history.push({ date, values, references, status, tone });
     });
   if (errors.length) return { ok: false, errors };
   const prof = p as Record<string, string>;
@@ -119,6 +126,7 @@ export function mergeData(base: SaudeData, incoming: SaudeData): SaudeData {
       history[i] = {
         date: e.date,
         values: { ...cur.values, ...e.values },
+        references: { ...cur.references, ...e.references },
         status: { ...cur.status, ...e.status },
         tone: { ...cur.tone, ...e.tone },
       };

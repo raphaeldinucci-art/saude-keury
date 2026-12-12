@@ -46,6 +46,7 @@ export function SaudeApp() {
   const [notice, setNotice] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const jsonRef = useRef<HTMLInputElement>(null);
+  const repairRef = useRef<HTMLInputElement>(null);
   const pdfRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
 
@@ -111,7 +112,7 @@ export function SaudeApp() {
       const status = { ...cur.status };
       const tone = { ...cur.tone };
       for (const [k, v] of Object.entries(values)) if (cur.values[k] !== v) { delete status[k]; delete tone[k]; }
-      history[i] = { date, values: { ...cur.values, ...values }, status, tone };
+      history[i] = { ...cur, date, values: { ...cur.values, ...values }, status, tone };
     } else history.push({ date, values, status: {}, tone: {} });
     if (!(await persist({ ...data, markers, history: sortHistory(history) }))) throw new Error("Não foi possível confirmar o salvamento. Seus valores continuam nesta revisão.");
     setReview(null);
@@ -119,7 +120,7 @@ export function SaudeApp() {
     setNotice({ kind: "ok", text: `Exame de ${formatDate(date)} salvo.` });
   }
 
-  async function importPdf(file: File) {
+  async function importPdf(file: File, repair=false) {
     if (!data || saving.current) return;
     setNotice({kind:"ok",text:"Lendo PDF automaticamente…"});
     try {
@@ -127,7 +128,7 @@ export function SaudeApp() {
       let parsed;
       try { parsed=parseAutomatic(extracted,data.markers,undefined,data.profile); }
       catch(e){
-        if(!(e instanceof Error)||e.message!=="Data de coleta ausente ou ambígua.")throw e;
+        if(repair||!(e instanceof Error)||e.message!=="Data de coleta ausente ou ambígua.")throw e;
         const entered=window.prompt("Informe a data da coleta ou atendimento (DD/MM/AAAA):","");
         if(entered===null){setNotice({kind:"error",text:"Importação cancelada. Nenhum dado foi alterado."});return;}
         const match=entered.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -145,17 +146,29 @@ export function SaudeApp() {
         const parse=(x:string)=>{const m=clean(x).match(/^([<>≤≥]?)\s*(\d+(?:[.,]\d+)?)\s*(.*)$/);return m?[m[1],Number(m[2].replace(",",".")),m[3]]:null;};
         const x=parse(a),y=parse(b);return !!x&&!!y&&x[0]===y[0]&&x[1]===y[1]&&(x[2]===y[2]||!x[2]||!y[2]);
       };
+      if(repair){
+        if(!existing)throw new Error("Não há resultados salvos para a data deste PDF.");
+        let count=0;
+        for(const [n,ref] of Object.entries(parsed.resolved)){
+          if(!hasResult(savedValues[n])||!sameResult(savedValues[n],values[n])||savedReferences[n]===ref)continue;
+          savedReferences[n]=ref;
+          delete savedTone[n];delete savedStatus[n];count++;
+        }
+        if(!count){setNotice({kind:"ok",text:"Nenhuma referência nova para resultados coincidentes."});return;}
+        const history=data.history.map(h=>h.date===date?{...h,references:savedReferences,tone:savedTone,status:savedStatus}:h);
+        if(await persist({...data,history}))setNotice({kind:"ok",text:count+" referências atualizadas em "+formatDate(date)+". Valores preservados."});
+        return;
+      }
       let added=0,conflicts=0,updated=0;
       for(const [n,v] of Object.entries(values)){
         if(!hasResult(v))continue;
         const m=markers.find(x=>x.n===n),old=savedValues[n],ref=references[n]||"";
         if(hasResult(old)&&!sameResult(old,v)){conflicts++;continue;}
-        // Fill missing references, but never replace references used by earlier exams.
-        const refConflict=!!(m?.r&&ref&&m.r!==ref);
-        if(ref && savedReferences[n]!==ref){savedReferences[n]=ref;updated++;}
-        const historicalRef=refConflict && data.history.some(h=>h.date!==date&&hasResult(h.values[n]));
-        if(!m)markers.push({g:groups[n]||"Outros",n,r:ref});
-        else if(ref&&(!m.r||(refConflict&&!historicalRef))){m.r=ref;updated++;}
+        if((ref||!hasResult(old)) && savedReferences[n]!==ref){
+          savedReferences[n]=ref;updated++;
+          delete savedTone[n];delete savedStatus[n];
+        }
+        if(!m)markers.push({g:groups[n]||"Outros",n,r:""});
         if(m&&groups[n]&&m.g==="Outros"){m.g=groups[n];updated++;}
         if(!hasResult(old)){savedValues[n]=v;added++;}
         if(statuses[n]&&savedStatus[n]!==statuses[n]){savedStatus[n]=statuses[n];updated++;}
@@ -176,6 +189,8 @@ export function SaudeApp() {
     <div className="mx-auto flex min-h-dvh w-full min-w-0 max-w-lg flex-col bg-background">
       <input ref={jsonRef} type="file" accept=".json,application/json,text/plain" className="hidden" data-testid="json-input"
         onChange={(e) => { void onJsonFile(e.target.files?.[0]); e.target.value = ""; }} />
+      <input ref={repairRef} type="file" accept="application/pdf,.pdf" className="hidden"
+        onChange={e=>{const f=e.target.files?.[0];if(f)void importPdf(f,true);e.target.value="";}} />
       <input ref={pdfRef} type="file" accept="application/pdf,.pdf" className="hidden" data-testid="pdf-input"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) void importPdf(f); e.target.value = ""; }} />
       <input ref={photoRef} type="file" accept="image/*" className="hidden" data-testid="photo-input"
@@ -259,6 +274,7 @@ export function SaudeApp() {
               </button>
             ))}
           </div>
+          <Button className="mt-3 w-full" variant="outline" onClick={()=>{repairRef.current?.click();setAddOpen(false);}}>Atualizar referências pelo PDF</Button>
         </SheetContent>
       </Sheet>
 
@@ -543,7 +559,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </button>
                   <div className="flex flex-wrap items-stretch gap-1.5 px-2.5 pb-1.5">
                     {r.results.map((result) => (
-                      <div key={result.date} className={`${result.value && !/^\s*[<>≤≥]?\s*-?\d/.test(result.value) ? "w-auto max-w-full" : "w-[calc((100%_-_12px)/3)] max-w-[5.5rem] min-[400px]:w-[calc((100%_-_18px)/4)]"} min-w-0 rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "bg-background"}`}>
+                      <div key={result.date} className={`${result.value && !/^\s*[<>≤≥]?\s*-?\d/.test(result.value) ? "w-auto max-w-full" : "w-[calc((100%_-_12px)/3)] max-w-[5.5rem] min-[400px]:w-[calc((100%_-_18px)/4)]"} min-w-0 rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "border-blue-300 bg-blue-50 dark:bg-blue-950"}`}>
                         <p className="text-[10px] leading-tight tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
                         <p className={`break-words text-xs leading-tight font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value?.match(/^\s*[<>≤≥]?\s*-?\d+(?:[.,]\d+)*/)?.[0].trim() ?? result.value ?? "—"}</p>
 
@@ -552,7 +568,14 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </div>
                   {isOpen && (
                     <div className="space-y-2 px-3 pb-3 text-sm">
-                      {r.name === "FAN HEp-2" ? <div className="space-y-2">{fanDates.map(d => <div key={d.date}><p className="text-xs font-medium text-muted-foreground">{formatDate(d.date)}</p>{fanRows.map(part => { const v=part.results.find(x=>x.date===d.date); return v ? <div key={part.name} className="flex justify-between gap-2 border-b py-1 text-xs"><span>{part.name.replace(/^FAN HEp-2 - /i,"")}</span><span className={/^não reagente$/i.test(v.value||"") ? toneText.green : toneText[v.tone]}>{v.value}</span></div> : null; })}</div>)}</div> : <p><span className="text-muted-foreground">Referência: </span>{r.marker?.r || "Não informada"}</p>}
+                      {r.name === "FAN HEp-2" ? <div className="space-y-2">{fanDates.map(d => <div key={d.date}><p className="text-xs font-medium text-muted-foreground">{formatDate(d.date)}</p>{fanRows.map(part => { const v=part.results.find(x=>x.date===d.date); return v ? <div key={part.name} className="flex justify-between gap-2 border-b py-1 text-xs"><span>{part.name.replace(/^FAN HEp-2 - /i,"")}</span><span className={/^não reagente$/i.test(v.value||"") ? toneText.green : toneText[v.tone]}>{v.value}</span></div> : null; })}</div>)}</div> : r.results.map(item=>{
+                        const ref=data.history.find(h=>h.date===item.date)?.references?.[r.name]??r.marker?.r;
+                        return <div key={item.date} className="rounded-lg bg-muted/40 p-2 text-xs">
+                          <p className="font-medium">{formatDate(item.date)} · {item.label}</p>
+                          <p className="mt-1">{ref?.replace(/^Contexto: /,"")||"Referência não identificada no laudo"}</p>
+                          {ref && /^(vitamina d|tsh|shbg)/i.test(r.name)&&<p>Faixa geral. Condições específicas podem ter outros limites.</p>}
+                        </div>;
+                      })}
                       <p><span className="text-muted-foreground">Orientação: </span>{examGuidance(r.name, r.cur, r.marker?.guidance)}</p>
                     </div>
                   )}

@@ -54,6 +54,7 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
   const aliases=aliasGroups.find(g=>g.includes(key(name)));
   const equivalent=aliases&&Object.keys(entry.values).find(n=>n!==name&&aliases.includes(key(n))&&entry.values[n]===value&&entry.tone[n]&&entry.tone[n]!=="gray");
   const reference=(entry.references?.[name] ?? marker?.r ?? "").trim();
+  if(reference.startsWith("Contexto: "))return {value,tone:"gray",label:reference.slice(10).split(" · ")[0]};
   const split=/^(-?\d+(?:[.,]\d+)*)(?:\s*(.*))?$/;
   const v=value.trim().match(split);
   const range=reference.match(/^(-?\d+(?:[.,]\d+)*)\s*(?:-|–|—|a|até)\s*(-?\d+(?:[.,]\d+)*)\s*(.*)$/i);
@@ -62,6 +63,12 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
   const compatible=(u:string)=>!!v && (!unit(u)||!unit(v[2]||"")||unit(v[2]||"")===unit(u));
   const num=v?parseNumber(v[1]):null;
   const result=(direction:"high"|"low"|"ok"):Classification=>({value,tone:direction==="ok"?"green":"red",label:direction==="ok"?"Dentro da referência":direction==="high"?"Acima da referência":"Abaixo da referência"});
+  const inequality=value.trim().match(/^([<>])\s*(\d+(?:[.,]\d+)?)\s*(.*)$/);
+  if(inequality&&bound&&parseNumber(inequality[2])!==null&&parseNumber(inequality[2])===parseNumber(bound[2])
+    &&(!inequality[3]||unit(inequality[3])===unit(bound[3]))){
+    if((inequality[1]===">"&&/^(superior a|maior que|>)$/i.test(bound[1]))||
+       (inequality[1]==="<"&&/^(inferior a|menor que|<)$/i.test(bound[1])))return result("ok");
+  }
   if(num!==null&&range&&compatible(range[3])){
     const min=parseNumber(range[1]),max=parseNumber(range[2]);
     if(min!==null&&max!==null&&min<=max)return result(num<min?"low":num>max?"high":"ok");
@@ -76,7 +83,8 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
     }
   }
   const tone=entry.tone[name]&&entry.tone[name]!=="gray"?entry.tone[name]:equivalent?entry.tone[equivalent]:entry.tone[name],status=equivalent&&(!entry.tone[name]||entry.tone[name]==="gray")?entry.status[equivalent]:entry.status[name];
-  if(tone)return {value,tone,label:status?STATUS_LABEL[status]:TONE_LABEL[tone]};
+  if(tone&&tone!=="gray")return {value,tone,label:status?STATUS_LABEL[status]:TONE_LABEL[tone]};
   if(status)return {value,tone:status==="high"||status==="low"?"red":status==="ok"?"green":"gray",label:STATUS_LABEL[status]};
   return {value,tone:"gray",label:"Revisar"};
 }
+
