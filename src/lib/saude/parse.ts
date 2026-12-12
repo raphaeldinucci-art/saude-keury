@@ -84,7 +84,7 @@ export function parseAutomatic(text:string,markers:Marker[]){
  let current:string|undefined, table=false, qualitative:string|undefined, index:string|undefined, referenceLines:string[]=[];
  function flush(){
    if(current && current!=="Anti-HBs" && qualitative){
-     const reference=referenceLines.join(" ");
+     const reference=norm(referenceLines.join(" "));
      // Use the laboratory's explicit non-reactive/reactive reference, not an assumed cutoff.
      const cutoff=reference.match(/nao reagente:\s*(?:indice\s*)?inferior a\s*(\d+(?:[.,]\d+)*)/i);
      const confirmed=!!cutoff && /reagente:\s*(?:indice\s*)?superior ou igual a/i.test(reference);
@@ -115,6 +115,16 @@ export function parseAutomatic(text:string,markers:Marker[]){
    if(/(?:nao reagente:|reagente:)/.test(t))referenceLines.push(t);
  }
  flush();
+ let fan=false;
+ for(const line of lines){
+  const t=norm(line);if(/^pesquisa de autoanticorpos anticelulas/.test(t)){fan=true;continue;}
+  if(/^(assinado|responsavel|hash|data coleta|complemento|diluicao|os seguintes resultados)/.test(t)){fan=false;continue;}
+  if(!fan)continue;
+  const p=line.split(/\t+/).map(s=>s.trim()).filter(Boolean);
+  if(!/^(nucleo|envelope nuclear|nucleolo|citoplasma|aparelho mitotico|placa metafasica cromossomica)$/.test(norm(p[0]||"")))continue;
+  if(!/^(nao reagente|reagente|indeterminado)$/.test(norm(p[1]||"")))continue;
+  const name="FAN HEp-2 - "+p[0];add(name,p[1],p[2]||"");const key=markers.find(m=>norm(m.n)===norm(name))?.n||name;groups[key]="Autoimunidade";if(norm(p[2]||"")==="nao reagente"&&norm(p[1])==="nao reagente"){statuses[key]="ok";tones[key]="green";}
+ }
  let active=false;
  for(let i=0;i<lines.length;i++){
   const l=lines[i], n=norm(l).replace(/\s/g,"");
