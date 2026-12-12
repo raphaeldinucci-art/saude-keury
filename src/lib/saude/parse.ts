@@ -204,7 +204,7 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string){
  const mapped=names[canonical(label)]||names[key]||label;
  const existing=markers.find(m=>compactKey(m.n)===compactKey(mapped)||compactKey(m.n.replace(/\s*\([^)]*\)\s*$/,""))===compactKey(mapped));
  const name=existing?.n||mapped;
- if(!values[name]){values[name]=value;references[name]=existing?.r||"";if(knownBlood)groups[name]="Sangue";}
+ if(!values[name]){values[name]=value;references[name]=ref.test(reference.trim())?reference.trim():"";if(knownBlood)groups[name]="Sangue";}
  }
  }
 
