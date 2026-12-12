@@ -49,6 +49,10 @@ export const hasResult=(value:string|undefined):value is string=>typeof value===
 export function classify(marker: Marker | undefined, name: string, entry: HistoryEntry | undefined): Classification {
   const value = entry?.values[name];
   if (!entry || !hasResult(value)) return { value: undefined, tone: "gray", label: "Ausente" };
+  const aliasGroups=[["tgoast","transaminaseoxalaceticaast"],["tgpalt","transaminasepiruvicaalt"],["gamagt","gamaglutamiltransferase","gamaglutamiltransferasegamagt"]];
+  const key=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+  const aliases=aliasGroups.find(g=>g.includes(key(name)));
+  const equivalent=aliases&&Object.keys(entry.values).find(n=>n!==name&&aliases.includes(key(n))&&entry.values[n]===value&&entry.tone[n]&&entry.tone[n]!=="gray");
   const reference=(entry.references?.[name] ?? marker?.r ?? "").trim();
   const split=/^(-?\d+(?:[.,]\d+)*)(?:\s*(.*))?$/;
   const v=value.trim().match(split);
@@ -71,7 +75,7 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
       return result(num<=limit?"ok":"high");
     }
   }
-  const tone=entry.tone[name],status=entry.status[name];
+  const tone=entry.tone[name]&&entry.tone[name]!=="gray"?entry.tone[name]:equivalent?entry.tone[equivalent]:entry.tone[name],status=equivalent&&(!entry.tone[name]||entry.tone[name]==="gray")?entry.status[equivalent]:entry.status[name];
   if(tone)return {value,tone,label:status?STATUS_LABEL[status]:TONE_LABEL[tone]};
   if(status)return {value,tone:status==="high"||status==="low"?"red":status==="ok"?"green":"gray",label:STATUS_LABEL[status]};
   return {value,tone:"gray",label:"Revisar"};
