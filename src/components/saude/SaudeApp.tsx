@@ -62,8 +62,9 @@ export function SaudeApp() {
   const pdfRef = useRef<HTMLInputElement>(null);
   const photoRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => { let live = true; loadData().then(d => { if(live) setData(applyProfile(d)); }).catch(() => { if(live) setLoadError(true); }); return () => { live = false; }; }, []);
+  useEffect(() => { let live = true; loadData().then(d => { if(live) setData(applyProfile(d)); }).catch((e) => { if(live){setLoadReason(e instanceof Error?e.message:"Falha de conexão.");setLoadError(true);} }); return () => { live = false; }; }, []);
   const [loadError,setLoadError] = useState(false);
+  const [loadReason,setLoadReason]=useState("");
   const saving = useRef(false);
   useEffect(() => {
     if (!notice) return;
@@ -204,7 +205,7 @@ export function SaudeApp() {
     } catch(e){setNotice({kind:"error",text:e instanceof Error?e.message:"Falha na leitura do PDF."});}
   }
 
-  if (!data) return <div className="min-h-dvh bg-background p-6 text-center"><p>{loadError ? "Não foi possível acessar o histórico. Nenhum dado foi alterado." : "Carregando histórico protegido…"}</p>{loadError && <Button onClick={()=>location.reload()} className="mt-4">Tentar novamente</Button>}</div>;
+  if (!data) return <div className="min-h-dvh bg-background p-6 text-center"><p>{loadError ? "Não foi possível acessar o histórico. Nenhum dado foi alterado. {loadReason}" : "Carregando histórico protegido…"}</p>{loadError && <Button onClick={()=>location.reload()} className="mt-4">Tentar novamente</Button>}</div>;
   const view=groupedData(data);
   const empty = data.history.length === 0 && data.markers.length === 0;
 
