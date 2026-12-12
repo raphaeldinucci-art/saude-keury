@@ -318,11 +318,16 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
        }else if(!row[3]&&!raw)references[name]="";
        continue;
      }
+     // Never use a demographic table from another marker as a fallback.
+     continue;
    }
    const block:string[]=[];
    if(idx>=0)for(const l of rows.slice(idx+1,idx+65)){
      if(/^(?:data (?:da|de) coleta|anteriores|exame liberado|nota:|bibliografia|_{3,}|estagio de tanner)/.test(fold(l)))break;
-     if(Object.keys(values).some(other=>other!==name&&k(l).startsWith(k(other))&&/\d/.test(l.slice(other.length))))break;
+     if(Object.keys(values).some(other=>{
+       const label=other.replace(/\s*\([^)]*\/[^)]*\)\s*$/,"");
+       return other!==name&&k(l).startsWith(k(label))&&/\d/.test(l.slice(label.length));
+     }))break;
      block.push(l.replace(/^v\.?\s*r\.?\s*:\s*/i,""));
    }
    const select=(pattern:RegExp,source=block)=>unique(source.map(l=>{const hit=fold(l).match(pattern);return hit?.[1]?strip(l.slice(-hit[1].length)):"";}));

@@ -170,6 +170,7 @@ export function SaudeApp() {
           for(const n of targets){
           if(!hasResult(savedValues[n])||!sameResult(savedValues[n],values[source])||(savedReferences[n]===ref&&JSON.stringify(bySex[n])===JSON.stringify(parsed.bySex[source])))continue;
           if(parsed.bySex[source])bySex[n]=parsed.bySex[source];
+          else if(/^bilirrubina(?:direta|indireta)$/.test(key))delete bySex[n];
           savedReferences[n]=ref;
           delete savedTone[n];delete savedStatus[n];count++;
           }
@@ -184,6 +185,7 @@ export function SaudeApp() {
         if(!hasResult(v))continue;
         const m=markers.find(x=>x.n===n),old=savedValues[n],ref=references[n]||"";
         if(hasResult(old)&&!sameResult(old,v)){conflicts++;continue;}
+        if(bySex[n]&&parsed.resolved[n]&&!parsed.bySex[n]&&/^bilirrubina(?:direta|indireta)$/.test(labKey(n))){delete bySex[n];updated++;}
         if(parsed.bySex[n]&&JSON.stringify(bySex[n])!==JSON.stringify(parsed.bySex[n])){bySex[n]=parsed.bySex[n];updated++;}
         if((ref||!hasResult(old)) && savedReferences[n]!==ref){
           savedReferences[n]=ref;updated++;
@@ -743,3 +745,4 @@ function CareTab({ data, onExport, onImport, onClear }: { data: SaudeData; onExp
     </div>
   );
 }
+
