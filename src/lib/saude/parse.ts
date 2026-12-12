@@ -297,7 +297,7 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
  const targets=rows.filter(l=>/^\|\s*risco\s/i.test(l)&&/inferior a/i.test(l));
  const compact=rows.map(fold).join(" ");
  for(const name of Object.keys(values)){
-   const short=name.replace(/\s*\((?:ng\/(?:dl|ml)|[µμu]mol\/l|mg\/dl)\)$/i,"");
+   const short=name.replace(/^(fosfatase\s+alcalina)\s*\(\s*u\s*\/\s*l\s*\)$/i,"$1").replace(/\s*\((?:ng\/(?:dl|ml)|[µμu]mol\/l|mg\/dl)\)$/i,"");
    const id=k(short);
    const rowId=/^(ldl|naohdl|hdl|vldl)$/.test(id)?"colesterol"+id:id;
    const idx=rows.findIndex(l=>k(l).startsWith(rowId)&&/[\d<>]/.test(l.slice(short.length)));
