@@ -9,6 +9,7 @@ export interface Marker {
 export interface HistoryEntry {
   date: string;
   values: Record<string, string>;
+  references?: Record<string, string>;
   status: Record<string, Status>;
   tone: Record<string, Tone>;
 }
