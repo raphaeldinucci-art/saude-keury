@@ -125,14 +125,14 @@ export function SaudeApp() {
     try {
       const extracted=await extractPdfText(file);
       let parsed;
-      try { parsed=parseAutomatic(extracted,data.markers); }
+      try { parsed=parseAutomatic(extracted,data.markers,undefined,data.profile); }
       catch(e){
         if(!(e instanceof Error)||e.message!=="Data de coleta ausente ou ambígua.")throw e;
         const entered=window.prompt("Informe a data da coleta ou atendimento (DD/MM/AAAA):","");
         if(entered===null){setNotice({kind:"error",text:"Importação cancelada. Nenhum dado foi alterado."});return;}
         const match=entered.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
         if(!match)throw new Error("Data inválida. Use DD/MM/AAAA e importe novamente.");
-        parsed=parseAutomatic(extracted,data.markers,match[3]+"-"+match[2].padStart(2,"0")+"-"+match[1].padStart(2,"0"));
+        parsed=parseAutomatic(extracted,data.markers,match[3]+"-"+match[2].padStart(2,"0")+"-"+match[1].padStart(2,"0"),data.profile);
       }
       const {date,values,references,groups,statuses,tones}=parsed;
       const existing=data.history.find(h=>h.date===date);
@@ -151,7 +151,7 @@ export function SaudeApp() {
         if(hasResult(old)&&!sameResult(old,v)){conflicts++;continue;}
         // Fill missing references, but never replace references used by earlier exams.
         const refConflict=!!(m?.r&&ref&&m.r!==ref);
-        if(refConflict && (!groups[n]||data.history.some(h=>h.date!==date&&hasResult(h.values[n])))){conflicts++;continue;}
+        if(refConflict && data.history.some(h=>h.date!==date&&hasResult(h.values[n]))){conflicts++;continue;}
         if(!m)markers.push({g:groups[n]||"Outros",n,r:ref});
         else if(ref&&(!m.r||refConflict)){m.r=ref;updated++;}
         if(m&&groups[n]&&m.g==="Outros"){m.g=groups[n];updated++;}
