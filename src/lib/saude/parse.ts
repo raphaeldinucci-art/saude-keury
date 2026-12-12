@@ -50,7 +50,7 @@ export function parseText(text: string, markers: Marker[]): ParsedRow[] {
   return rows;
 }
 
-export function parseAutomatic(text:string,markers:Marker[],manualDate?:string){
+export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,profile?:{sex?:string;age?:string}){
  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const dates=new Set<string>();
  const attendance=new Set<string>();
@@ -229,6 +229,53 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string){
  if(!values[name]){values[name]=value.trim();references[name]=reference;if(hemat)groups[name]="Sangue";}
  else if(values[name]===value.trim()&&!references[name]&&reference)references[name]=reference;
  }
+ }
+
+ // Resolve explicit laboratory reference blocks, never table headings or demographic guesses.
+ const sex=norm(profile?.sex||"");
+ const age=Number(profile?.age||NaN);
+ const adult=Number.isFinite(age)&&age>=18;
+ const simple=/^(?:(?:ate|inferior a|superior a|menor que|maior que|[<>≤≥])\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:a|ate|[-–])\s*\d+(?:[.,]\d+)?)(?:\s*[a-zµμ%/³²0-9]+)?$/i;
+ const k=(x:string)=>norm(x).replace(/[^a-z0-9]/g,"");
+ for(const name of Object.keys(values)){
+  const idx=lines.findIndex(l=>{const p=l.split(/\t+|\s{2,}/);return p.length>=2&&k(p[0])===k(name);});
+  if(idx<0)continue;
+  const block:string[]=[];
+  for(let j=idx+1;j<Math.min(idx+30,lines.length);j++){
+   const l=lines[j],t=norm(l);
+   if(/^(data |historico|assinado|exame liberado|_{3,})/.test(t))break;
+   if(Object.keys(values).some(n=>k(l.split(/\t+|\s{2,}/)[0])===k(n)))break;
+   block.push(l);
+  }
+  const start=block.findIndex(l=>/^v\.?r\.?\s*:/i.test(l));
+  if(start<0)continue;
+  const candidates=block.slice(start).map(l=>l.replace(/^v\.?r\.?\s*:\s*/i,"").trim()).filter(Boolean);
+  const gendered=candidates.some(l=>/\b(homens|mulheres|masculino|feminino|criancas|idade|anos|meses|folicular|lutea|menopausa)\b/.test(norm(l)));
+  let chosen="";
+  if(gendered){
+   if(adult&&/^(feminino|masculino)$/.test(sex)&&!candidates.some(l=>/folicular|lutea|menopausa|ovulator/.test(norm(l)))){
+    const pattern=sex==="feminino"?/^(?:mulheres|feminino)\s*:\s*(.+)$/i:/^(?:homens|masculino)\s*:\s*(.+)$/i;
+    const matches=candidates.map(l=>l.match(pattern)?.[1]||"").filter(l=>simple.test(norm(l)));
+    if(matches.length===1)chosen=matches[0];
+   }
+  }else{
+   const matches=candidates.filter(l=>simple.test(norm(l)));
+   if(matches.length===1)chosen=matches[0];
+  }
+  references[name]=chosen;
+  if(!chosen)continue;
+  const v=values[name].match(/^\d+(?:[.,]\d+)?$/);
+  if(!v)continue;
+  const num=(x:string)=>Number(x.replace(",","."));
+  const x=num(v[0]),t=norm(chosen);
+  const range=t.match(/^(\d+(?:[.,]\d+)?)\s*(?:a|ate|[-–])\s*(\d+(?:[.,]\d+)?)/);
+  const upper=t.match(/^(ate|inferior a|menor que|[<≤])\s*(\d+(?:[.,]\d+)?)/);
+  const lower=t.match(/^(superior a|maior que|[>≥])\s*(\d+(?:[.,]\d+)?)/);
+  let status:Status|undefined;
+  if(range)status=x<num(range[1])?"low":x>num(range[2])?"high":"ok";
+  else if(upper)status=(/^(ate|≤)$/.test(upper[1])?x>num(upper[2]):x>=num(upper[2]))?"high":"ok";
+  else if(lower)status=(lower[1]==="≥"?x<num(lower[2]):x<=num(lower[2]))?"low":"ok";
+  if(status){statuses[name]=status;tones[name]=status==="ok"?"green":"red";}
  }
  if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
  return {date:[...dates][0]!,values,references,groups,statuses,tones};
