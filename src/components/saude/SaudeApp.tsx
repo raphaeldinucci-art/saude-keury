@@ -14,7 +14,7 @@ import { classify, hasResult, type Classification } from "@/lib/saude/classify";
 import { labKey, groupedData, applyProfile, countConflicts, mergeData, sortHistory, validateData } from "@/lib/saude/schema";
 import { loadData, saveData } from "@/lib/saude/storage";
 import { createExamReport, shareExamReport } from "@/lib/saude/report";
-import { emptyData, type Marker, type SaudeData, type Tone } from "@/lib/saude/types";
+import { emptyData, type CareEvent, type Marker, type SaudeData, type Tone } from "@/lib/saude/types";
 import { parseAutomatic } from "@/lib/saude/parse";
 import { extractPdfText } from "./extract";
 import { ReviewSheet, type ReviewSource } from "./ReviewSheet";
@@ -249,7 +249,7 @@ export function SaudeApp() {
         ) : tab === "historico" ? (
           <HistoryTab data={view} onDelete={(dates) => { const history = data.history.filter(h => !dates.includes(h.date)); return persist({ ...data, history, markers: data.markers.filter(m => history.some(h => Object.prototype.hasOwnProperty.call(h.values,m.n))) }); }} />
         ) : (
-          <CareTab data={view} onExport={exportBackup} onImport={() => jsonRef.current?.click()} onClear={() => setConfirmClear(true)} />
+          <CareTab data={data} onSaveAgenda={agenda=>persist({...data,agenda})} onExport={exportBackup} onImport={() => jsonRef.current?.click()} onClear={() => setConfirmClear(true)} />
         )}
       </main>
 
@@ -736,44 +736,33 @@ function examGuidance(name: string, result: Classification, custom?: string): st
   return "Resultado fora da referência do laboratório. Leve o laudo ao médico para avaliar a causa, a evolução e a necessidade de acompanhamento.";
 }
 
-function CareTab({ data, onExport, onImport, onClear }: { data: SaudeData; onExport: () => void; onImport: () => void; onClear: () => void }) {
-  const entries = [...data.history].sort((a,b)=>b.date.localeCompare(a.date));
-  const names = [...new Set(entries.flatMap(e=>Object.keys(e.values)))];
-  const rows = names.filter(n=>!/^FAN HEp-2 - /i.test(n)).flatMap(name=>{
-    const marker=data.markers.find(m=>m.n===name);
-    const available=entries.filter(e=>hasResult(e.values[name]));
-    if(!available.length)return [];
-    return [{name,marker,date:available[0].date,cur:classify(marker,name,available[0]),prev:available[1]?{date:available[1].date,...classify(marker,name,available[1])}:null}];
-  });
-  const topics = [
-    {title:"Fígado e vias biliares",pattern:/gama|\bggt\b|\balt\b|\bast\b|\btgo\b|\btgp\b|transaminase|fosfatase alcalina|bilirrubina/,advice:"Pergunte se o conjunto das enzimas e bilirrubinas precisa de investigação ou repetição. Leve a lista de medicamentos e suplementos. Evite automedicação.",warning:"Procure atendimento se aparecerem pele ou olhos amarelados, dor abdominal intensa ou confusão."},
-    {title:"Rins e equilíbrio mineral",pattern:/creatinina|ureia|egfr|filtracao|potassio|sodio|calcio|fosforo|magnesio|\bpth\b|paratormonio/,advice:"Revise a função renal e o equilíbrio mineral em conjunto. Pergunte quais metas são adequadas ao seu histórico. Não altere líquidos, dieta ou suplementos sem orientação."},
-    {title:"Coração e metabolismo",pattern:/colesterol|\bldl\b|\bhdl\b|triglicer|homocisteina|glicose|glicemia|glicada|\ba1c\b/,advice:"Converse sobre risco cardiovascular individual, metas de colesterol e controle glicêmico. Pergunte se há necessidade de acompanhamento adicional."},
-    {title:"Sangue e coagulação",pattern:/hemoglobina|hemacias|hematocrito|plaquetas|leucocitos|neutrofilos|linfocitos|fibrinogenio|ferritina|\bferro\b/,advice:"Leve o hemograma e os exames de coagulação para avaliação conjunta. Informe sangramentos, hematomas ou cansaço persistente. Não inicie ferro por conta própria.",warning:"Sangramento intenso ou desmaio requer atendimento urgente."},
-    {title:"Hormônios e tireoide",pattern:/\btsh\b|\bt3\b|\bt4\b|estradiol|\bfsh\b|\blh\b|testosterona|cortisol|\bshbg\b|\bdht\b|prolactina|progesterona|\bacth\b|igf/,advice:"Informe horário da coleta, medicamentos hormonais e, quando aplicável, fase do ciclo. Pergunte quais referências se aplicam ao seu caso."},
-    {title:"Vitaminas e outros marcadores",pattern:/vitamina|folato|zinco|selenio|chumbo|mercurio|\bck\b|\bcpk\b/,advice:"Revise alimentação, suplementos e possíveis exposições com o profissional. Não inicie ou aumente doses de suplementos com base apenas no resultado."}
-  ];
-  const norm=(n:string)=>n.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
-  const attention=rows.filter(r=>r.cur.tone!=="green");
-  const assigned=new Set<string>();
-  const cards=topics.map(topic=>({...topic,items:attention.filter(r=>{if(assigned.has(r.name)||!topic.pattern.test(norm(r.name)))return false;assigned.add(r.name);return true;})})).filter(t=>t.items.length);
-  const others=attention.filter(r=>!assigned.has(r.name));
-  const fan=entries.find(e=>Object.entries(e.values).some(([n,v])=>/^FAN HEp-2 - /i.test(n)&&hasResult(v)));
-  const fanParts=Object.entries(fan?.values??{}).filter(([n,v])=>/^FAN HEp-2 - /i.test(n)&&hasResult(v));
-  const fanNegative=fanParts.length===6&&fanParts.every(([,v])=>/^não reagente$/i.test(v.trim()));
-  const renderItem=(r:typeof rows[number])=><li key={r.name} className="border-t py-2 text-sm"><div className="flex justify-between gap-2"><span>{r.name}</span><span className={`shrink-0 font-semibold ${toneText[r.cur.tone==="gray"?"orange":r.cur.tone]}`}>{r.cur.value}</span></div><p className="text-xs text-muted-foreground">{formatDate(r.date)} · {r.cur.tone==="gray"?"Referência a confirmar":r.cur.label}</p>{r.prev&&<p className="text-xs text-muted-foreground">Anterior: {r.prev.value} · {formatDate(r.prev.date)}</p>}</li>;
-  return (
-    <div className="space-y-4">
-      <section className="rounded-2xl border p-4">
-        <h2 className="font-semibold">Acompanhamento de saúde</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Baseado no último resultado disponível de cada marcador, em todas as coletas.</p>
-        <p className="mt-2 text-sm">{attention.length} marcadores para revisar · {rows.length} marcadores avaliados (FAN separado)</p>
-        <p className="mt-2 text-xs text-muted-foreground">As cores indicam classificação laboratorial, não gravidade clínica. Este painel não substitui consulta.</p>
-      </section>
-      {cards.map(t=><section key={t.title} className="rounded-2xl border p-4 space-y-2"><h2 className="font-semibold">{t.title}</h2><ul>{t.items.map(renderItem)}</ul><p className="text-sm font-medium">O que conversar na consulta</p><p className="text-sm text-muted-foreground">{t.advice}</p>{t.warning&&<p className="text-xs text-muted-foreground">{t.warning}</p>}</section>)}
-      {others.length>0&&<section className="rounded-2xl border p-4"><h2 className="font-semibold">Outros resultados para avaliação</h2><ul>{others.map(renderItem)}</ul><p className="text-sm text-muted-foreground">Confirme as referências e a necessidade de acompanhamento com seu médico.</p></section>}
-      {fanParts.length>0&&<section className="rounded-2xl border p-4"><h2 className="font-semibold">Autoimunidade · FAN HEp-2</h2><p className={fanNegative?toneText.green:toneText.orange}>{fanNegative?"Componentes não reagentes":"Avaliar componentes com o médico"}</p><p className="text-sm text-muted-foreground">O FAN isolado não confirma nem exclui doenças autoimunes. A interpretação depende dos sintomas e demais exames.</p></section>}
-      <section className="rounded-2xl border p-4"><h2 className="font-semibold">Prepare sua próxima consulta</h2><p className="mt-2 text-sm text-muted-foreground">Leve os laudos, a lista de medicamentos e suplementos, sintomas recentes e datas das coletas. Pergunte quais exames precisam ser repetidos e em qual prazo.</p></section>
+function CareTab({ data, onSaveAgenda, onExport, onImport, onClear }: { data: SaudeData; onSaveAgenda:(agenda:CareEvent[])=>Promise<boolean>; onExport: () => void; onImport: () => void; onClear: () => void }) {
+  const [kind,setKind]=useState<CareEvent["kind"]>("consulta");
+  const [draft,setDraft]=useState<CareEvent|null>(null);
+  const [busy,setBusy]=useState(false);
+  const labels={consulta:"Consultas",exame:"Exames",medicacao:"Medicações"};
+  const agenda=data.agenda??[];
+  const list=agenda.filter(e=>e.kind===kind).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  const patch=(p:Partial<CareEvent>)=>setDraft(d=>d?{...d,...p}:d);
+  const newEvent=()=>setDraft({id:crypto.randomUUID(),kind,title:"",professional:"",date:"",time:"",notes:"",dose:"",frequency:"",endDate:"",done:false});
+  async function commit(next:CareEvent[],close=false){
+    if(busy)return;setBusy(true);
+    try{if(await onSaveAgenda(next)&&close)setDraft(null);}finally{setBusy(false);}
+  }
+  return <div className="space-y-4">
+    <div className="grid grid-cols-3 gap-2">{(["consulta","exame","medicacao"] as const).map(k=><button key={k} type="button" onClick={()=>{setKind(k);setDraft(null);}} aria-pressed={kind===k} className={`rounded-xl border px-2 py-3 text-sm font-medium ${kind===k?"bg-primary text-primary-foreground":"bg-background"}`}>{labels[k]}</button>)}</div>
+    <Button className="w-full rounded-xl" onClick={newEvent}><Plus className="size-4"/> {kind==="consulta"?"Agendar consulta":kind==="exame"?"Agendar exame":"Adicionar medicação"}</Button>
+    {draft&&<form className="space-y-3 rounded-2xl border p-4" onSubmit={e=>{e.preventDefault();if(!draft.title.trim())return;void commit([...agenda.filter(x=>x.id!==draft.id),{...draft,title:draft.title.trim()}],true);}}>
+      <h2 className="font-semibold">{agenda.some(x=>x.id===draft.id)?"Editar":"Novo registro"}</h2>
+      <label className="block text-sm">{kind==="consulta"?"Especialidade":kind==="exame"?"Nome do exame":"Nome da medicação"}<Input required value={draft.title} onChange={e=>patch({title:e.target.value})} placeholder={kind==="consulta"?"Ex.: Cardiologia":kind==="exame"?"Ex.: Hemograma":"Nome prescrito"}/></label>
+      <label className="block text-sm">{kind==="exame"?"Laboratório / clínica":"Médico"}<Input value={draft.professional} onChange={e=>patch({professional:e.target.value})}/></label>
+      <div className="grid grid-cols-2 gap-2"><label className="min-w-0 text-sm">{kind==="medicacao"?"Data de início":"Data"}<Input required type="date" value={draft.date} onChange={e=>patch({date:e.target.value})}/></label><label className="min-w-0 text-sm">Horário<Input required type="time" value={draft.time} onChange={e=>patch({time:e.target.value})}/></label></div>
+      {kind==="medicacao"&&<><label className="block text-sm">Dose prescrita<Input value={draft.dose} onChange={e=>patch({dose:e.target.value})}/></label><label className="block text-sm">Frequência e demais horários<Input value={draft.frequency} onChange={e=>patch({frequency:e.target.value})} placeholder="Conforme prescrição"/></label><label className="block text-sm">Data de término (opcional)<Input type="date" min={draft.date} value={draft.endDate} onChange={e=>patch({endDate:e.target.value})}/></label></>}
+      <label className="block text-sm">{kind==="exame"?"Preparo e observações":"Observações"}<textarea className="w-full rounded-xl border bg-background p-2 text-sm" rows={3} value={draft.notes} onChange={e=>patch({notes:e.target.value})}/></label>
+      <div className="flex gap-2"><Button type="button" variant="outline" className="flex-1" disabled={busy} onClick={()=>setDraft(null)}>Cancelar</Button><Button type="submit" className="flex-1" disabled={busy}>Salvar</Button></div>
+    </form>}
+    {!list.length&&<p className="py-6 text-center text-sm text-muted-foreground">Nenhum registro nesta categoria.</p>}
+    {list.map(e=><article key={e.id} className="rounded-2xl border p-4 space-y-2"><div className="flex justify-between gap-2"><h2 className="font-semibold">{e.title}</h2><span className="text-xs text-muted-foreground">{e.done?"Concluído":"Agendado"}</span></div><p className="text-sm">{formatDate(e.date)} · {e.time}</p>{e.professional&&<p className="text-sm text-muted-foreground">{e.professional}</p>}{e.dose&&<p className="text-sm">Dose: {e.dose}</p>}{e.frequency&&<p className="text-sm">{e.frequency}</p>}{e.endDate&&<p className="text-sm">Até {formatDate(e.endDate)}</p>}{e.notes&&<p className="text-sm whitespace-pre-wrap">{e.notes}</p>}<div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={busy} onClick={()=>setDraft({...e})}>Editar</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>void commit(agenda.map(x=>x.id===e.id?{...x,done:!x.done}:x))}>{e.done?"Reabrir":"Concluir"}</Button><Button size="sm" variant="ghost" disabled={busy} className="text-destructive" onClick={()=>{if(window.confirm("Excluir este registro?"))void commit(agenda.filter(x=>x.id!==e.id));}}>Excluir</Button></div></article>)}
       <details className="space-y-2">
         <summary className="text-sm font-semibold cursor-pointer">Conta e segurança</summary><Button variant="outline" className="w-full justify-start rounded-xl" onClick={async()=>{try{const r=await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});if(!r.ok)throw Error(); location.reload();}catch{alert("Não foi possível sair. Tente novamente.");}}}>Sair da conta</Button>
         <p className="flex gap-2 text-xs text-muted-foreground"><ShieldCheck className="size-4 shrink-0 text-primary" /> Resultados guardados no servidor protegido. Exporte backups regularmente.</p>
