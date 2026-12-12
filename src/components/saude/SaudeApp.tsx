@@ -651,6 +651,8 @@ function SummaryTab({ data }: { data: SaudeData }) {
     if(fan){const parts=Object.entries(fan.values).filter(([n,v])=>/^FAN HEp-2 - /i.test(n)&&hasResult(v));const negative=parts.length===6&&parts.every(([,v])=>/^não reagente$/i.test(v.trim()));const positive=parts.some(([,v])=>/^reagente$/i.test(v.trim()));const base=classify(undefined,parts[0][0],fan);result.push({name:"FAN HEp-2",cur:{...base,tone:negative?"green":positive?"red":"orange",value:negative?"Não reagente":positive?"Reagente":"Ver componentes"}});}
     return result;
   }, [data]);
+  const fanEntry=[...data.history].sort((a,b)=>b.date.localeCompare(a.date)).find(e=>Object.entries(e.values).some(([n,v])=>/^FAN HEp-2 - /i.test(n)&&hasResult(v)));
+  const fanParts=Object.entries(fanEntry?.values??{}).filter(([n,v])=>/^FAN HEp-2 - /i.test(n)&&hasResult(v));
   const count = (t: Tone | "all") => rows.filter((r) => r.cur.value !== undefined && (t==="all"||r.cur.tone === t)).length;
   const tiles: [Tone | "all", string][] = [["green", "Na referência"], ["orange", "Interpretação médica"], ["red", "Prioridades"], ["all", "Total de exames"]];
   return (
@@ -670,7 +672,7 @@ function SummaryTab({ data }: { data: SaudeData }) {
           {count(selectedTone)===0 && <p className="mt-2 text-sm text-muted-foreground">Nenhum resultado nesta classificação.</p>}
           <ul className="mt-2 space-y-1 text-sm">
             {rows.filter((r) => r.cur.value !== undefined && (selectedTone==="all"||r.cur.tone === selectedTone)).map((r) => (
-              <li key={r.name} className="flex justify-between gap-2"><span className="truncate">{r.name}</span><span className={`font-semibold ${toneText[r.cur.tone]}`}>{r.cur.value}</span></li>
+              <li key={r.name}><div className="flex justify-between gap-2"><span className="min-w-0">{r.name}</span><span className={`shrink-0 font-semibold ${toneText[r.cur.tone]}`}>{r.cur.value}</span></div>{r.name==="FAN HEp-2"&&<ul className="ml-2 mt-2 mb-3 space-y-1 border-l pl-2 text-xs">{fanParts.map(([name,value])=><li key={name} className="flex justify-between gap-2"><span>{name.replace(/^FAN HEp-2 - /i,"")}</span><span className={`shrink-0 font-medium ${toneText[/^não reagente$/i.test(value.trim())?"green":/^reagente$/i.test(value.trim())?"red":"orange"]}`}>{value}</span></li>)}</ul>}</li>
             ))}
           </ul>
         </div>
