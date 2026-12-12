@@ -635,6 +635,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
 }
 
 function SummaryTab({ data }: { data: SaudeData }) {
+  const [selectedTone,setSelectedTone]=useState<Tone | null>(null);
   const last = data.history.at(-1)?.date ?? "";
   const rows = useMemo(() => {
     const entries = [...data.history].sort((a,b)=>b.date.localeCompare(a.date));
@@ -653,17 +654,18 @@ function SummaryTab({ data }: { data: SaudeData }) {
       <p className="text-sm text-muted-foreground">{last ? `Resumo geral · Última coleta: ${formatDate(last)}` : "Nenhum exame salvo ainda."}</p>
       <div className="grid grid-cols-2 gap-2">
         {tiles.map(([t, l]) => (
-          <div key={t} className={`rounded-2xl p-4 ${toneBg[t]}`}>
+          <button type="button" key={t} aria-pressed={selectedTone===t} onClick={()=>setSelectedTone(old=>old===t?null:t)} className={`rounded-2xl p-4 text-left transition-opacity ${toneBg[t]} ${selectedTone===t?"ring-2 ring-current":selectedTone?"opacity-50":""}`}>
             <p className="text-3xl font-semibold tabular-nums">{count(t)}</p>
             <p className="text-xs font-medium">{l}</p>
-          </div>
+          </button>
         ))}
       </div>
-      {rows.some((r) => r.cur.tone === "red" || r.cur.tone === "orange") && (
+      {selectedTone !== null && (
         <div className="rounded-2xl border p-4">
-          <p className="text-sm font-medium">Prioridades e resultados para interpretação médica</p>
+          <p className="text-sm font-medium">{tiles.find(([t])=>t===selectedTone)?.[1]} · {count(selectedTone)}</p>
+          {count(selectedTone)===0 && <p className="mt-2 text-sm text-muted-foreground">Nenhum resultado nesta classificação.</p>}
           <ul className="mt-2 space-y-1 text-sm">
-            {rows.filter((r) => r.cur.tone === "red" || r.cur.tone === "orange").map((r) => (
+            {rows.filter((r) => r.cur.value !== undefined && r.cur.tone === selectedTone).map((r) => (
               <li key={r.name} className="flex justify-between gap-2"><span className="truncate">{r.name}</span><span className={`font-semibold ${toneText[r.cur.tone]}`}>{r.cur.value}</span></li>
             ))}
           </ul>
