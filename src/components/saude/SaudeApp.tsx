@@ -749,7 +749,7 @@ function CareTab({ data, onSaveAgenda, onExport, onImport, onClear }: { data: Sa
     if(busy)return;setBusy(true);
     try{if(await onSaveAgenda(next)&&close)setDraft(null);}finally{setBusy(false);}
   }
-  return <div className="space-y-4">
+  return (<div className="space-y-4">
     <div className="grid grid-cols-3 gap-2">{(["consulta","exame","medicacao"] as const).map(k=><button key={k} type="button" onClick={()=>{setKind(k);setDraft(null);}} aria-pressed={kind===k} className={`rounded-xl border px-2 py-3 text-sm font-medium ${kind===k?"bg-primary text-primary-foreground":"bg-background"}`}>{labels[k]}</button>)}</div>
     <Button className="w-full rounded-xl" onClick={newEvent}><Plus className="size-4"/> {kind==="consulta"?"Agendar consulta":kind==="exame"?"Agendar exame":"Adicionar medicação"}</Button>
     {draft&&<form className="space-y-3 rounded-2xl border p-4" onSubmit={e=>{e.preventDefault();if(!draft.title.trim())return;void commit([...agenda.filter(x=>x.id!==draft.id),{...draft,title:draft.title.trim()}],true);}}>
