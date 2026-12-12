@@ -50,19 +50,25 @@ export function parseText(text: string, markers: Marker[]): ParsedRow[] {
   return rows;
 }
 
-export function parseAutomatic(text:string,markers:Marker[]){
+export function parseAutomatic(text:string,markers:Marker[],manualDate?:string){
  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const dates=new Set<string>();
+ const attendance=new Set<string>();
  const collection=/\b(?:data\s*(?:(?:e|\/)\s*hora\s*)?(?:(?:da|de)\s+)?(?:coleta|colheita)|dt\.?\s*(?:(?:da|de)\s+)?coleta|coletad[oa]\s+em|coleta\s+realizada\s+em|coleta)\s*[:.=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})(?!\d)/g;
+ const attendancePattern=/\b(?:data\s*(?:(?:da|do|de)\s+)?atendimento|atend(?:imento)?\.?)\s*[:.=-]?\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})(?!\d)/g;
  for(const line of lines){
-   for(const match of norm(line).matchAll(collection)){
+   for(const [pattern,target] of [[collection,dates],[attendancePattern,attendance]] as const){
+   for(const match of norm(line).matchAll(pattern)){
      const raw=match[1];
      const parts=raw.split(/[/.-]/);
      const iso=parts[0].length===4?raw:parts[2]+"-"+parts[1].padStart(2,"0")+"-"+parts[0].padStart(2,"0");
      const dt=new Date(iso+"T00:00:00Z");
-     if(!Number.isNaN(dt.getTime())&&dt.toISOString().slice(0,10)===iso)dates.add(iso);
+     if(!Number.isNaN(dt.getTime())&&dt.toISOString().slice(0,10)===iso)target.add(iso);
+   }
    }
  }
+ if(!dates.size)for(const d of attendance)dates.add(d);
+ if(manualDate){const dt=new Date(manualDate+"T00:00:00Z");if(!/^\d{4}-\d{2}-\d{2}$/.test(manualDate)||Number.isNaN(dt.getTime())||dt.toISOString().slice(0,10)!==manualDate)throw new Error("Data manual inválida.");dates.clear();dates.add(manualDate);}
  if(dates.size!==1)throw new Error("Data de coleta ausente ou ambígua.");
  const values:Record<string,string>=Object.create(null),references:Record<string,string>=Object.create(null);
  const groups:Record<string,string>=Object.create(null),statuses:Record<string,Status>=Object.create(null),tones:Record<string,Tone>=Object.create(null);
