@@ -11,7 +11,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 };
 const TONE_LABEL: Record<Tone, string> = {
   green: "Dentro da referência",
-  orange: "Desvio leve",
+  orange: "Interpretação médica",
   red: "Fora da referência",
   gray: "Indefinido",
 };
@@ -101,6 +101,7 @@ export function classify(marker: Marker | undefined, name: string, entry: Histor
     }
   }
   const tone=entry.tone[name]&&entry.tone[name]!=="gray"?entry.tone[name]:equivalent?entry.tone[equivalent]:entry.tone[name],status=equivalent&&(!entry.tone[name]||entry.tone[name]==="gray")?entry.status[equivalent]:entry.status[name];
+  if(tone==="orange")return {value,tone,label:"Depende da interpretação médica"};
   if(tone&&tone!=="gray")return {value,tone,label:status?STATUS_LABEL[status]:TONE_LABEL[tone]};
   if(status==="missing")return {value,tone:"gray",label:"Referência não identificada"};
   if(status)return {value,tone:status==="high"||status==="low"?"red":status==="ok"?"green":"gray",label:STATUS_LABEL[status]};

@@ -1,7 +1,7 @@
 import { classify } from "./classify";
 import type { SaudeData, Tone } from "./types";
 
-const color:Record<Tone,string>={green:"#15763f",orange:"#a65b14",red:"#b42335",gray:"#69746e"};
+const color:Record<Tone,string>={green:"#15763f",orange:"#1d4ed8",red:"#b42335",gray:"#69746e"};
 const dateLabel=(d:string)=>d.split("-").reverse().join("/");
 function makePdf(images:Uint8Array[],w:number,h:number,pw:number,ph:number):Blob{
   const enc=new TextEncoder(),chunks:Uint8Array[]=[],offsets:number[]=[0];let size=0;
@@ -64,7 +64,7 @@ export function createExamReport(data:SaudeData,requestedDates:string[]):File{
     rect(M,15,4,27,"#19894c");font(16,true);text("Saúde em Dia • Relatório comparativo",M+10,27,"#18432c");font(9);text((data.profile.name.trim()||"Perfil pessoal")+"  |  "+dates.length+" exame(s)  |  "+dateLabel(dates[0])+" a "+dateLabel(dates.at(-1)!),M+10,41,"#53675b");
     font(9);profileLines.forEach((line,i)=>text(line,M,54+i*11,"#53675b"));
     const shift=8+profileLines.length*11;
-    font(8.5,true);let lx=M;for(const [label,c] of [["Normal",color.green],["Alterado / acompanhar",color.orange],["Fora da referência",color.red],["Sem classificação",color.gray]]){rect(lx,53+shift,5,5,c);text(label,lx+8,58+shift,c);lx+=ctx.measureText(label).width+18;}
+    font(8.5,true);let lx=M;for(const [label,c] of [["Normal",color.green],["Interpretação médica",color.orange],["Fora da referência",color.red],["Sem classificação",color.gray]]){rect(lx,53+shift,5,5,c);text(label,lx+8,58+shift,c);lx+=ctx.measureText(label).width+18;}
     font(8);text("— = não informado  •  Resultados conforme classificação cadastrada",M,68+shift,"#59685f");
     for(let col=0;col<cols;col++){
       const panel=panels[page*cols+col];if(!panel)continue;const x=M+col*(pw+GAP);let y=TOP,g="",rowIndex=0;

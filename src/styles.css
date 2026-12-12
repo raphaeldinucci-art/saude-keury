@@ -104,8 +104,8 @@
   --ring: oklch(0.6 0.15 152);
   --tone-green: oklch(0.56 0.15 152);
   --tone-green-soft: oklch(0.955 0.04 152);
-  --tone-orange: oklch(0.66 0.17 55);
-  --tone-orange-soft: oklch(0.96 0.045 70);
+  --tone-orange: #1d4ed8;
+  --tone-orange-soft: #dbeafe;
   --tone-red: oklch(0.57 0.21 27);
   --tone-red-soft: oklch(0.955 0.03 27);
   --tone-gray: oklch(0.6 0.01 160);

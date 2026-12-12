@@ -21,16 +21,16 @@ import { ReviewSheet, type ReviewSource } from "./ReviewSheet";
 import { GroupIcon, Logo, formatDate, toneBg, toneText } from "./ui";
 
 type Tab = "exames" | "resumo" | "historico" | "cuidados";
-type Filter = "todos" | "alterados" | "prioridade" | "normais" | "revisar";
+type Filter = "todos" | "interpretacao" | "prioridade" | "normais" | "revisar";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "todos", label: "Todos" },
-  { id: "alterados", label: "Alterados" },
+  { id: "interpretacao", label: "Interpretação médica" },
   { id: "prioridade", label: "Prioridades" },
   { id: "normais", label: "Normais" },
   { id: "revisar", label: "Sem classificação" },
 ];
 const matchFilter = (f: Filter, t: Tone) =>
-  f === "todos" || (f === "alterados" && (t === "orange" || t === "red")) || (f === "prioridade" && t === "red") ||
+  f === "todos" || (f === "interpretacao" && t === "orange") || (f === "prioridade" && t === "red") ||
   (f === "normais" && t === "green") || (f === "revisar" && t === "gray");
 
 const comparisons=[
@@ -599,7 +599,7 @@ function ExamsTab({ data }: { data: SaudeData }) {
                   </button>
                   <div className="flex flex-wrap items-stretch gap-1.5 px-2.5 pb-1.5">
                     {r.results.map((result) => (
-                      <div key={result.date} className={`${result.value && !/^\s*[<>≤≥]?\s*-?\d/.test(result.value) ? "w-auto max-w-full" : "w-[calc((100%_-_12px)/3)] max-w-[5.5rem] min-[400px]:w-[calc((100%_-_18px)/4)]"} min-w-0 rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-tone-orange/30 bg-tone-orange-soft" : "border-blue-300 bg-blue-50 dark:bg-blue-950"}`}>
+                      <div key={result.date} title={result.label} className={`${result.value && !/^\s*[<>≤≥]?\s*-?\d/.test(result.value) ? "w-auto max-w-full" : "w-[calc((100%_-_12px)/3)] max-w-[5.5rem] min-[400px]:w-[calc((100%_-_18px)/4)]"} min-w-0 rounded-md border px-1 py-1 ${result.tone === "red" ? "border-tone-red/30 bg-tone-red-soft" : result.tone === "green" ? "border-tone-green/30 bg-tone-green-soft" : result.tone === "orange" ? "border-blue-400 bg-tone-orange-soft" : "border-blue-300 bg-blue-50 dark:bg-blue-950"}`}>
                         <p className="text-[10px] leading-tight tabular-nums text-muted-foreground">{formatDate(result.date)}</p>
                         <p className={`break-words text-xs leading-tight font-semibold tabular-nums ${toneText[result.tone]}`}>{result.value?.match(/^\s*[<>≤≥]?\s*-?\d+(?:[.,]\d+)*/)?.[0].trim() ?? result.value ?? "—"}</p>
 
@@ -634,7 +634,7 @@ function SummaryTab({ data }: { data: SaudeData }) {
   const last = data.history.at(-1)?.date ?? "";
   const rows = useRows(data, data.history.at(-2)?.date ?? "", last);
   const count = (t: Tone) => rows.filter((r) => r.cur.value !== undefined && r.cur.tone === t).length;
-  const tiles: [Tone, string][] = [["green", "Na referência"], ["orange", "Desvio leve"], ["red", "Prioridades"], ["gray", "Sem classificação"]];
+  const tiles: [Tone, string][] = [["green", "Na referência"], ["orange", "Interpretação médica"], ["red", "Prioridades"], ["gray", "Sem classificação"]];
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">{last ? `Exame mais recente: ${formatDate(last)}` : "Nenhum exame salvo ainda."}</p>
@@ -648,7 +648,7 @@ function SummaryTab({ data }: { data: SaudeData }) {
       </div>
       {rows.some((r) => r.cur.tone === "red" || r.cur.tone === "orange") && (
         <div className="rounded-2xl border p-4">
-          <p className="text-sm font-medium">Pontos de atenção indicados nos laudos</p>
+          <p className="text-sm font-medium">Prioridades e resultados para interpretação médica</p>
           <ul className="mt-2 space-y-1 text-sm">
             {rows.filter((r) => r.cur.tone === "red" || r.cur.tone === "orange").map((r) => (
               <li key={r.name} className="flex justify-between gap-2"><span className="truncate">{r.name}</span><span className={`font-semibold ${toneText[r.cur.tone]}`}>{r.cur.value}</span></li>
@@ -703,6 +703,7 @@ function HistoryTab({ data, onDelete }: { data: SaudeData; onDelete: (dates: str
 }
 
 function examGuidance(name: string, result: Classification, custom?: string): string {
+  if(result.tone==="orange") return "A interpretação deste resultado depende da avaliação do médico em conjunto com o histórico e o laudo.";
   if(custom?.trim()) return custom;
   if(result.tone==="green") return "Resultado dentro da referência informada. Mantenha o acompanhamento habitual conforme orientação médica.";
   if(result.tone==="gray") return "Confirme a referência aplicável no laudo com seu médico antes de interpretar este resultado.";
