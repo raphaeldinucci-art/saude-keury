@@ -301,6 +301,24 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
    const id=k(short);
    const rowId=/^(ldl|naohdl|hdl|vldl)$/.test(id)?"colesterol"+id:id;
    const idx=rows.findIndex(l=>k(l).startsWith(rowId)&&/[\d<>]/.test(l.slice(short.length)));
+   // Fractionated bilirubin has consecutive short result/VR pairs. Never
+   // let another fraction or the next enzyme supply its reference.
+   if(/^bilirrubina(?:direta|indireta)$/.test(id)&&idx>=0){
+     const row=rows[idx].match(/^bilirrubina\s+(direta|indireta)\s*:?\s*([\d.,]+)\s*mg\/dl\s*(.*)$/i);
+     if(row&&k("bilirrubina"+row[1])===id&&row[2]===values[name].split(/\s/)[0]){
+       let raw=row[3]||rows[idx+1]||"";
+       const vr=/^(?:v\.?\s*r\.?|valor(?:es)? de refer[eê]ncia)\s*:\s*/i;
+       if(!row[3]&&!vr.test(raw))raw="";
+       else if(vr.test(raw)&&!raw.replace(vr,""))raw=rows[idx+2]||"";
+       const match=raw.replace(vr,"").match(/^(at[eé]|inferior a|menor que|<\s*=|≤|<)\s*(\d+(?:[.,]\d+)?)\s*(?:mg\/dl)?$/i);
+       if(match){
+         const op=/^(at[eé]|<\s*=|≤)$/i.test(match[1])?"Até":"<";
+         references[name]=resolved[name]=op+" "+match[2].replace(".",",")+" mg/dL";
+         delete tones[name];delete statuses[name];
+       }else if(!row[3]&&!raw)references[name]="";
+       continue;
+     }
+   }
    const block:string[]=[];
    if(idx>=0)for(const l of rows.slice(idx+1,idx+65)){
      if(/^(?:data (?:da|de) coleta|anteriores|exame liberado|nota:|bibliografia|_{3,}|estagio de tanner)/.test(fold(l)))break;
@@ -411,4 +429,5 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
  if(!Object.keys(values).length)throw new Error("Resultados não reconhecidos nas colunas do PDF.");
  return {date:[...dates][0]!,values,references,groups,statuses,tones,resolved,bySex};
 }
+
 
