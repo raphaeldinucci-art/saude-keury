@@ -238,7 +238,7 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
  const simple=/^(?:(?:ate|inferior a|superior a|menor que|maior que|[<>≤≥])\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*(?:a|ate|[-–])\s*\d+(?:[.,]\d+)?)(?:\s*[a-zµμ%/³²0-9]+)?$/i;
  const k=(x:string)=>norm(x).replace(/[^a-z0-9]/g,"");
  for(const name of Object.keys(values)){
-  const idx=lines.findIndex(l=>{const p=l.split(/\t+|\s{2,}/);return p.length>=2&&k(p[0])===k(name);});
+  const idx=lines.findIndex(l=>{const p=l.split(/\t+|\s{2,}/);return p.length>=2&&(k(p[0])===k(name)||k(aliases[norm(p[0])]||p[0])===k(name));});
   if(idx<0)continue;
   const block:string[]=[];
   for(let j=idx+1;j<Math.min(idx+30,lines.length);j++){
@@ -262,7 +262,7 @@ export function parseAutomatic(text:string,markers:Marker[],manualDate?:string,p
    const matches=candidates.filter(l=>simple.test(norm(l)));
    if(matches.length===1)chosen=matches[0];
   }
-  references[name]=chosen;
+  if(chosen)references[name]=chosen; else if(gendered)references[name]="";
   if(!chosen)continue;
   const v=values[name].match(/^\d+(?:[.,]\d+)?$/);
   if(!v)continue;
