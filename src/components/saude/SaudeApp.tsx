@@ -636,12 +636,21 @@ function ExamsTab({ data }: { data: SaudeData }) {
 
 function SummaryTab({ data }: { data: SaudeData }) {
   const last = data.history.at(-1)?.date ?? "";
-  const rows = useRows(data, data.history.at(-2)?.date ?? "", last);
+  const rows = useMemo(() => {
+    const entries = [...data.history].sort((a,b)=>b.date.localeCompare(a.date));
+    const names = new Set<string>();
+    for(const e of entries) for(const [name,value] of Object.entries(e.values)) if(hasResult(value)) names.add(name);
+    return [...names].map(name=>{
+      const marker=data.markers.find(m=>m.n===name);
+      const entry=entries.find(e=>hasResult(e.values[name]));
+      return {name,cur:classify(marker,name,entry)};
+    });
+  }, [data]);
   const count = (t: Tone) => rows.filter((r) => r.cur.value !== undefined && r.cur.tone === t).length;
   const tiles: [Tone, string][] = [["green", "Na referência"], ["orange", "Interpretação médica"], ["red", "Prioridades"], ["gray", "Sem classificação"]];
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">{last ? `Exame mais recente: ${formatDate(last)}` : "Nenhum exame salvo ainda."}</p>
+      <p className="text-sm text-muted-foreground">{last ? `Resumo geral · Última coleta: ${formatDate(last)}` : "Nenhum exame salvo ainda."}</p>
       <div className="grid grid-cols-2 gap-2">
         {tiles.map(([t, l]) => (
           <div key={t} className={`rounded-2xl p-4 ${toneBg[t]}`}>
