@@ -27,7 +27,6 @@ const FILTERS: { id: Filter; label: string }[] = [
   { id: "interpretacao", label: "Interpretação médica" },
   { id: "prioridade", label: "Prioridades" },
   { id: "normais", label: "Normais" },
-  { id: "revisar", label: "Sem classificação" },
 ];
 const matchFilter = (f: Filter, t: Tone) =>
   f === "todos" || (f === "interpretacao" && (t === "orange" || t === "gray")) || (f === "prioridade" && t === "red") ||
