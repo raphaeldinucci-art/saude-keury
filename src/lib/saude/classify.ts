@@ -49,7 +49,7 @@ export const hasResult=(value:string|undefined):value is string=>typeof value===
 export function classify(marker: Marker | undefined, name: string, entry: HistoryEntry | undefined): Classification {
   const value = entry?.values[name];
   if (!entry || !hasResult(value)) return { value: undefined, tone: "gray", label: "Ausente" };
-  const reference=marker?.r?.trim()||"";
+  const reference=(entry.references?.[name] ?? marker?.r ?? "").trim();
   const split=/^(-?\d+(?:[.,]\d+)*)(?:\s*(.*))?$/;
   const v=value.trim().match(split);
   const range=reference.match(/^(-?\d+(?:[.,]\d+)*)\s*(?:-|–|—|a|até)\s*(-?\d+(?:[.,]\d+)*)\s*(.*)$/i);
