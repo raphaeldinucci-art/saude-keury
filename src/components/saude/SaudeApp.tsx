@@ -229,6 +229,7 @@ export function SaudeApp() {
             <div className="grid grid-cols-2 gap-2 min-[380px]:grid-cols-3">{([["age","Idade (anos)",0,130],["height","Altura (cm)",1,280],["weight","Peso (kg)",0.1,700]] as const).map(([k,label,min,max])=><label key={k} className="text-sm">{label}<Input className="mt-1 h-11 min-w-0 text-base" type="number" min={min} max={max} step={k==="age"?1:0.1} value={profileDraft[k]||""} onChange={e=>setProfileDraft({...profileDraft,[k]:e.target.value})}/></label>)}</div>
             <label className="block text-sm">Doenças ou comorbidades<textarea className="mt-1 min-h-24 w-full rounded-md border bg-background p-3 text-base" value={profileDraft.clinicalHistory} onChange={e=>setProfileDraft({...profileDraft,clinicalHistory:e.target.value})} placeholder="Informe condições de saúde, se houver."/></label>
             <Button type="submit" disabled={profileBusy} className="h-11 w-full">{profileBusy?"Salvando…":"Salvar perfil"}</Button>
+            <Button type="button" variant="outline" disabled={profileBusy} className="h-11 w-full" onClick={async()=>{setProfileBusy(true);try{const r=await fetch("/api/logout",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});if(!r.ok)throw Error();location.reload();}catch{setProfileBusy(false);alert("Não foi possível sair. Tente novamente.");}}}>Sair da conta</Button>
           </form>}
         </SheetContent>
       </Sheet>
