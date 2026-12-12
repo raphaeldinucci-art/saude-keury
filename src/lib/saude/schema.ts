@@ -1,4 +1,4 @@
-import type { HistoryEntry, Marker, SaudeData, Status, Tone } from "./types";
+import type { CareEvent, HistoryEntry, Marker, SaudeData, Status, Tone } from "./types";
 
 const STATUSES: Status[] = ["ok", "high", "low", "conditional", "watch", "missing", "neutral"];
 const TONES: Tone[] = ["green", "orange", "red", "gray"];
@@ -87,6 +87,14 @@ export function validateData(input: unknown): ValidationResult {
       }
       history.push({ date, values, references, bySex, status, tone });
     });
+  const agenda:CareEvent[]=[];
+  if(input.agenda!==undefined){
+    if(!Array.isArray(input.agenda))errors.push("Agenda inválida.");
+    else for(const e of input.agenda){
+      if(!isObj(e)||!["consulta","exame","medicacao"].includes(String(e.kind))||typeof e.done!=="boolean"||!["id","title","professional","date","time","notes","dose","frequency","endDate"].every(k=>typeof e[k]==="string")||!isRealDate(String(e.date))||!/^([01]\\d|2[0-3]):[0-5]\\d$/.test(String(e.time))||(e.endDate!==""&&(!isRealDate(String(e.endDate))||String(e.endDate)<String(e.date))))errors.push("Compromisso inválido.");
+      else agenda.push(e as unknown as CareEvent);
+    }
+  }
   if (errors.length) return { ok: false, errors };
   const prof = p as Record<string, string>;
   return {
@@ -96,6 +104,7 @@ export function validateData(input: unknown): ValidationResult {
       profile: { name: prof["name"] ?? "", clinicalHistory: prof["clinicalHistory"] ?? "", ...Object.fromEntries(["sex","height","weight","age","compareFree","compareIron","compareLDL","compareNonHDL"].filter(k=>typeof prof[k]==="string").map(k=>[k,prof[k]])) },
       markers,
       history: sortHistory(history),
+      agenda,
     },
   };
 }
@@ -147,6 +156,7 @@ export function mergeData(base: SaudeData, incoming: SaudeData): SaudeData {
     },
     markers,
     history: sortHistory(history),
+    agenda:[...new Map([...(base.agenda??[]),...(incoming.agenda??[])].map(e=>[e.id,e])).values()],
   };
 }
 
